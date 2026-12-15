@@ -1375,6 +1375,21 @@ def test_indicies_basic(client_class):
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
+def test_indicies_delete(client_class):
+    """When we delete documents from the DB, are the relevant indices also updated?"""
+    # Insert some docs before the index, some after.
+    client, coll, imr = setup_one(client_class)
+    idx_name = coll.create_index('name')
+    coll.insert_many(TEST_DOCS[1:])
+
+    # Now delete one.
+    coll.delete_one({'name': TEST_DOCS[0]['name']})
+
+    metadata = client.db.snake_hunter._Collection__get_metadata()
+    assert len(metadata['indexes'][idx_name]['idx']) == len(TEST_DOCS) -1
+
+
+@pytest.mark.parametrize("client_class", CLIENTS)
 def test_indicies_filters(client_class):
     client, coll, imr = setup_many(client_class)
 
