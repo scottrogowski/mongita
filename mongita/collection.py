@@ -531,10 +531,13 @@ def _remove_docs_from_idx_doc(doc_ids, idx_doc):
     :param idx_doc {key_str: str, direction: int idx: SortedDict, ...}:
     :rtype: None
     """
-
     idx_doc_idx = idx_doc['idx']
-    for k in idx_doc_idx.keys():
+    # Careful, we might be deleting keys as we go.
+    # Using a copy of keys() is safe, using keys() directly is not...
+    for k in list(idx_doc_idx.keys()):
         idx_doc_idx[k] -= doc_ids
+        if len(idx_doc_idx[k]) == 0:
+            del idx_doc_idx[k]
 
 
 def _sort_tup(item):
