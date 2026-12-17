@@ -1374,6 +1374,39 @@ def test_indicies_basic(client_class):
         coll.drop_index('kingdom_a')
 
 
+@pytest.mark.parametrize("client_class", CLIENTS[1:])
+def test_indicies_delete(client_class):
+    """When we insert documents from the DB, are the relevant indices also updated?"""
+    # Insert some docs before the index, some after.
+    remove_test_dir()
+    client, coll, imr = setup_one(client_class)
+    idx_name = coll.create_index('name')
+    coll.insert_many(TEST_DOCS[1:])
+
+    metadata = client.db.snake_hunter._Collection__get_metadata()
+    assert len(metadata['indexes'][idx_name]['idx']) == 8
+    assert coll.count_documents({'name': TEST_DOCS[2]['name']}) == 1
+
+    # Close and re-open.
+    client.close()
+    client = client_class()
+    coll = client.db.snake_hunter
+
+    # If we drop our index, can we still search?
+    coll.drop_index(idx_name)
+    docs = coll.find({'name': TEST_DOCS[2]['name']})
+    assert len(list(docs)) == 1
+
+    metadata = client.db.snake_hunter._Collection__get_metadata()
+    assert idx_name not in metadata['indexes']
+
+    idx_name = coll.create_index('name')
+    metadata = client.db.snake_hunter._Collection__get_metadata()
+    assert len(metadata['indexes'][idx_name]['idx']) == 8
+
+    assert coll.count_documents({'name': TEST_DOCS[2]['name']}) == 1
+
+
 @pytest.mark.parametrize("client_class", CLIENTS)
 def test_indicies_filters(client_class):
     client, coll, imr = setup_many(client_class)
