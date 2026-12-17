@@ -25,13 +25,13 @@ jobs:
     steps:
     - uses: actions/checkout@v3
 
-    - name: Set up python 3.9
+    - name: Set up python ${{ matrix.version }}
       uses: conda-incubator/setup-miniconda@v3
       with:
         activate-environment: mongita
         auto-activate-base: false
         auto-update-conda: true
-        python-version: "3.9"
+        python-version: "${{ matrix.version }}"
 
     - name: Install conda dependencies
       run: |
