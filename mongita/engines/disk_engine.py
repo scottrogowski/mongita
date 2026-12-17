@@ -213,6 +213,13 @@ class DiskEngine(Engine):
         with open(metadata_path, 'wb') as f:
             f.write(metadata.to_storage(as_bson=True))
         file_attrs_path = self._get_full_path(collection, '$.file_attrs')
+        
+        # Load file attrs in case we haven't yet.
+        try:
+            self._get_file_attrs(collection)
+        except Exception:
+            pass
+        
         if self._file_attrs.get(collection, {}).get('spare_bytes', 0) / \
            (1 + self._file_attrs.get(collection, {}).get('total_bytes', 0)) > 0.5:
             self._defrag(collection)
