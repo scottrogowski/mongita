@@ -1,0 +1,51 @@
+# This workflow will install Python dependencies, run tests and lint with a single version of Python
+# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
+
+name: Run python tests
+
+on:
+  pull_request:
+    branches: [ "master" ]
+
+permissions:
+  contents: read
+
+jobs:
+  Test:
+    strategy:
+      matrix:
+        version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+
+    defaults:
+        run:
+          shell: bash -l {0}
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v3
+
+    - name: Set up python 3.9
+      uses: conda-incubator/setup-miniconda@v3
+      with:
+        activate-environment: mongita
+        auto-activate-base: false
+        auto-update-conda: true
+        python-version: "3.9"
+
+    - name: Install conda dependencies
+      run: |
+        conda install -c conda-forge pytest bson pymongo sortedcontainers mongoengine
+    
+    - name: Install MongoDB
+      run: |
+        sudo apt install -y gnupg curl
+        curl -fsSL https://pgp.mongodb.com/server-9.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-9.gpg --dearmor
+        echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-9.gpg ] https://repo.mongodb.org/apt/ubuntu resolute/mongodb-org/9.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-9.0.list
+        sudo apt update
+        sudo apt install -y mongodb-org
+        sudo systemctl start mongod
+
+    - name: Test with pytest
+      run: pytest
+
