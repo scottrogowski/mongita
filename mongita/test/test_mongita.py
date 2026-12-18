@@ -24,7 +24,6 @@ from mongita.test.util import TEST_DOCS
 
 TEST_DIR = os.path.join(tempfile.gettempdir(), 'mongita_unittests')
 _MongitaClientDisk = functools.partial(MongitaClientDisk, TEST_DIR)
-LEN_TEST_DOCS = len(TEST_DOCS)
 CLIENTS = (MongitaClientMemory, _MongitaClientDisk)
 
 
@@ -105,11 +104,11 @@ def test_insert_many(client_class):
         coll.insert_many({'doc': 'doc'})
     assert isinstance(imr, results.InsertManyResult)
     assert isinstance(repr(imr), str)
-    assert len(imr.inserted_ids) == LEN_TEST_DOCS
+    assert len(imr.inserted_ids) == len(TEST_DOCS)
     assert all(isinstance(_id, bson.ObjectId) for _id in imr.inserted_ids)
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     assert coll.count_documents({'_id': imr.inserted_ids[0]}) == 1
-    assert coll.count_documents({'_id': {'$in': imr.inserted_ids}}) == LEN_TEST_DOCS
+    assert coll.count_documents({'_id': {'$in': imr.inserted_ids}}) == len(TEST_DOCS)
 
     # Bad docs don't trigger. Ordered continues after errors
     coll.insert_one({'_id': 'id0'})
@@ -210,7 +209,7 @@ def test_find(client_class):
     doc_cursor = coll.find()
     assert isinstance(doc_cursor, cursor.Cursor)
     docs = list(doc_cursor)
-    assert len(docs) == LEN_TEST_DOCS
+    assert len(docs) == len(TEST_DOCS)
     assert all(isinstance(doc, dict) for doc in docs)
     # assert all(not isinstance(doc, StorageObject) for doc in docs)
     assert all(isinstance(doc['_id'], bson.objectid.ObjectId) for doc in docs)
@@ -243,7 +242,7 @@ def test_find(client_class):
 
     # multiple ids
     finds = list(coll.find({'_id': {'$in': imr.inserted_ids + ['not_real_id']}}))
-    assert len(finds) == LEN_TEST_DOCS
+    assert len(finds) == len(TEST_DOCS)
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
@@ -400,12 +399,12 @@ def test_skip(client_class):
     with pytest.raises(ValueError):
         next(coll.find({}, skip=-1))
 
-    assert len(list(coll.find(skip=0))) == LEN_TEST_DOCS
-    assert len(list(coll.find(skip=3))) == LEN_TEST_DOCS - 3
+    assert len(list(coll.find(skip=0))) == len(TEST_DOCS)
+    assert len(list(coll.find(skip=3))) == len(TEST_DOCS) - 3
     assert len(list(coll.find(skip=3, limit=1))) == 1
 
-    assert len(list(coll.find().skip(0))) == LEN_TEST_DOCS
-    assert len(list(coll.find().skip(3))) == LEN_TEST_DOCS - 3
+    assert len(list(coll.find().skip(0))) == len(TEST_DOCS)
+    assert len(list(coll.find().skip(3))) == len(TEST_DOCS) - 3
     assert len(list(coll.find().skip(3).limit(1))) == 1
 
     assert len(list(coll.find(skip=2).limit(2))) == 2
@@ -478,7 +477,7 @@ def test_filters(client_class):
         coll.find({'kingdom': {'$bigger': 'bird'}})
 
     assert coll.count_documents({'weight': {'$eq': 4}}) == 1
-    assert coll.count_documents({'weight': {'$ne': 4}}) == LEN_TEST_DOCS - 1
+    assert coll.count_documents({'weight': {'$ne': 4}}) == len(TEST_DOCS) - 1
 
     assert set(d['name'] for d in coll.find({'weight': {'$lt': 4}})) == \
            set(d['name'] for d in TEST_DOCS if isinstance(d.get('weight'), (int, float)) and d.get('weight') < 4)
@@ -514,7 +513,7 @@ def test_in_filter(client_class):
             coll.create_index("continents")
 
         assert coll.count_documents({'kingdom': {'$in': ['reptile', 'bird']}}) == 2
-        assert coll.count_documents({'kingdom': {'$nin': ['reptile', 'bird']}}) == LEN_TEST_DOCS - 2
+        assert coll.count_documents({'kingdom': {'$nin': ['reptile', 'bird']}}) == len(TEST_DOCS) - 2
 
         assert coll.count_documents({'continents': {'$in': ['EA', 'AF']}}) == \
             coll.count_documents({'continents': {'$ne': None}})
@@ -525,12 +524,12 @@ def test_in_filter(client_class):
         assert coll.count_documents({'continents': {'$in': []}}) == 0
 
         assert coll.count_documents({'continents': {'$nin': ['EA', 'AF']}}) == 2
-        assert coll.count_documents({'continents': {'$nin': ['NA', 'SA']}}) == LEN_TEST_DOCS - 1
+        assert coll.count_documents({'continents': {'$nin': ['NA', 'SA']}}) == len(TEST_DOCS) - 1
         assert set(d['name'] for d in coll.find({'continents': {'$nin': ['NA', 'AF']}})) == \
             {'Indian grey mongoose', 'King Cobra', 'Placeholder', 'Placeholder2'}
-        assert coll.count_documents({'continents': {'$nin': ['SA']}}) == LEN_TEST_DOCS - 1
-        assert coll.count_documents({'continents': {'$nin': ['ABC']}}) == LEN_TEST_DOCS
-        assert coll.count_documents({'continents': {'$nin': []}}) == LEN_TEST_DOCS
+        assert coll.count_documents({'continents': {'$nin': ['SA']}}) == len(TEST_DOCS) - 1
+        assert coll.count_documents({'continents': {'$nin': ['ABC']}}) == len(TEST_DOCS)
+        assert coll.count_documents({'continents': {'$nin': []}}) == len(TEST_DOCS)
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
@@ -651,13 +650,13 @@ def test_update_many(client_class):
         coll.update_many({}, {'name': 'Mongooose'})
 
     ur = coll.update_many({}, {'$set': {'name': 'Mongooose'}})
-    assert ur.matched_count == LEN_TEST_DOCS
-    assert ur.modified_count == LEN_TEST_DOCS
+    assert ur.matched_count == len(TEST_DOCS)
+    assert ur.modified_count == len(TEST_DOCS)
     assert ur.upserted_id is None
 
     assert coll.distinct('name') == ['Mongooose']
     assert set(d['name'] for d in coll.find({})) == {'Mongooose'}
-    assert coll.count_documents({'name': 'Mongooose'}) == LEN_TEST_DOCS
+    assert coll.count_documents({'name': 'Mongooose'}) == len(TEST_DOCS)
 
     ur = coll.update_many({'kingdom': {'$in': ['reptile', 'bird', 'cat']}},
                           {'$set': {'kingdom': 'mammal'}})
@@ -848,7 +847,7 @@ def test_delete_one(client_class):
     assert dor.deleted_count == 1
     dor = coll.delete_one({'_id': remaining_ids[-1]})
     assert dor.deleted_count == 0
-    assert coll.count_documents({}) == LEN_TEST_DOCS - 2
+    assert coll.count_documents({}) == len(TEST_DOCS) - 2
 
     dor = coll.delete_one({'_id': 'never_existed'})
     assert dor.deleted_count == 0
@@ -861,25 +860,25 @@ def test_delete_many(client_class):
         coll.delete_many()
     dor = coll.delete_many({})
     assert isinstance(dor, results.DeleteResult)
-    assert dor.deleted_count == LEN_TEST_DOCS
+    assert dor.deleted_count == len(TEST_DOCS)
     assert coll.find_one({'_id': imr.inserted_ids[0]}) is None
     assert coll.find_one() is None
     assert coll.count_documents({}) == 0
 
     imr = coll.insert_many(TEST_DOCS)
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     dor = coll.delete_many({'_id': imr.inserted_ids[0]})
     assert coll.find_one({'_id': imr.inserted_ids[0]}) is None
-    assert coll.count_documents({}) == LEN_TEST_DOCS - 1
+    assert coll.count_documents({}) == len(TEST_DOCS) - 1
 
     dor = coll.delete_many({'kingdom': 'mammal'})
     num_mammals = sum(1 for d in TEST_DOCS if d.get('kingdom') == 'mammal')
     assert dor.deleted_count == num_mammals - 1
-    assert coll.count_documents({}) == LEN_TEST_DOCS - num_mammals
+    assert coll.count_documents({}) == len(TEST_DOCS) - num_mammals
 
     dor = coll.delete_many({'kingdom': 'fish'})
     assert dor.deleted_count == 0
-    assert coll.count_documents({}) == LEN_TEST_DOCS - num_mammals
+    assert coll.count_documents({}) == len(TEST_DOCS) - num_mammals
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
@@ -945,7 +944,7 @@ def test_nested(client_class):
     coll.create_index('attrs.adorb_points')
     coll.create_index('attrs.dict')
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     assert coll.count_documents({'attrs.adorb_points': {'$eq': [1, 2, 3]}}) == 1
     assert coll.count_documents({'attrs.adorb_points': [1, 2, 3]}) == 1
     assert coll.count_documents({'attrs.dict': {'hello': ['w', 'orld']}}) == 1
@@ -1014,7 +1013,7 @@ def test_database(client_class):
     assert db.list_collection_names() == ['snake_hunter']
     assert isinstance(db.snake_hunter_3, collection.Collection)
     assert db.snake_hunter_2.count_documents({}) == 0
-    assert db.snake_hunter.count_documents({}) == LEN_TEST_DOCS
+    assert db.snake_hunter.count_documents({}) == len(TEST_DOCS)
     db.drop_collection('snake_hunter')
     assert db.snake_hunter.count_documents({}) == 0
 
@@ -1382,7 +1381,7 @@ def test_indicies_flow(client_class):
 
     assert coll.count_documents({}) == 0
     inserted_ids = coll.insert_many(TEST_DOCS).inserted_ids
-    assert len(inserted_ids) == LEN_TEST_DOCS
+    assert len(inserted_ids) == len(TEST_DOCS)
 
     assert len(coll.index_information()) == 2
 
@@ -1393,7 +1392,7 @@ def test_indicies_flow(client_class):
     assert ur.modified_count == weight_lt_3
 
     assert coll.count_documents({'weight': {'$lt': 3}}) == 0
-    assert coll.count_documents({'weight': {'$gte': 3}}) == LEN_TEST_DOCS - 2
+    assert coll.count_documents({'weight': {'$gte': 3}}) == len(TEST_DOCS) - 2
 
     ro = coll.replace_one({'weight': {'$lt': 3}}, {})
     assert ro.matched_count == 0
@@ -1420,10 +1419,10 @@ def test_indicies_flow(client_class):
         assert ro.modified_count == 1
 
     assert coll.count_documents({'weight': {'$lt': 3}}) == 0
-    assert coll.count_documents({'weight': {'$gte': 3}}) == LEN_TEST_DOCS
+    assert coll.count_documents({'weight': {'$gte': 3}}) == len(TEST_DOCS)
 
     dmr = coll.delete_many({'weight': 7})
-    assert dmr.deleted_count == LEN_TEST_DOCS
+    assert dmr.deleted_count == len(TEST_DOCS)
     assert coll.count_documents({'weight': 7}) == 0
     assert coll.count_documents({}) == 0
 
@@ -1442,7 +1441,7 @@ def test_thread_safe_io(client_class):
         executor.map(insert_one, docs)
     for doc in docs:
         assert client.db.snake_hunter.find_one({'i': i})
-    assert client.db.snake_hunter.count_documents({}) == LEN_TEST_DOCS * 8
+    assert client.db.snake_hunter.count_documents({}) == len(TEST_DOCS) * 8
     assert client.db.snake_hunter.count_documents({'name': 'Human'}) == 8
 
 
@@ -1471,7 +1470,7 @@ def test_thread_safe_im(client_class):
         executor.map(insert_many, list_docs)
     for doc in flatten(list_docs):
         assert client.db.snake_hunter.find_one({'i': doc['i']})
-    assert client.db.snake_hunter.count_documents({}) == LEN_TEST_DOCS * 8
+    assert client.db.snake_hunter.count_documents({}) == len(TEST_DOCS) * 8
     assert client.db.snake_hunter.count_documents({'name': 'Human'}) == 8
 
 
@@ -1492,9 +1491,9 @@ def test_thread_safe_uo(client_class):
     with ThreadPoolExecutor(max_workers=2) as executor:
         executor.map(update_one, tups)
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS
-    assert coll.count_documents({'name': 'BOOP'}) == LEN_TEST_DOCS
-    assert coll.count_documents({'attrs.species': 'BEEP'}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
+    assert coll.count_documents({'name': 'BOOP'}) == len(TEST_DOCS)
+    assert coll.count_documents({'attrs.species': 'BEEP'}) == len(TEST_DOCS)
 
     coll.create_index('kingdom')
     coll.create_index('weight')
@@ -1507,11 +1506,11 @@ def test_thread_safe_uo(client_class):
     with ThreadPoolExecutor(max_workers=2) as executor:
         executor.map(update_one, tups)
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS
-    assert coll.count_documents({'name': 'BOOP'}) == LEN_TEST_DOCS
-    assert coll.count_documents({'attrs.species': 'BEEP'}) == LEN_TEST_DOCS
-    assert coll.count_documents({'kingdom': 'BAM'}) == LEN_TEST_DOCS
-    assert coll.count_documents({'weight': 7}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
+    assert coll.count_documents({'name': 'BOOP'}) == len(TEST_DOCS)
+    assert coll.count_documents({'attrs.species': 'BEEP'}) == len(TEST_DOCS)
+    assert coll.count_documents({'kingdom': 'BAM'}) == len(TEST_DOCS)
+    assert coll.count_documents({'weight': 7}) == len(TEST_DOCS)
     assert coll.count_documents({'weight': 8}) == 0
 
     tups = []
@@ -1522,8 +1521,8 @@ def test_thread_safe_uo(client_class):
     with ThreadPoolExecutor(max_workers=2) as executor:
         executor.map(update_one, tups)
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS
-    assert coll.count_documents({'weight': 8}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
+    assert coll.count_documents({'weight': 8}) == len(TEST_DOCS)
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
@@ -1636,7 +1635,7 @@ def test_thread_safe_replace_one_upsert(client_class):
     assert coll.count_documents({'bird': 'bird1'}) + \
            coll.count_documents({'bird': 'bird2'}) == 1
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS + 1
+    assert coll.count_documents({}) == len(TEST_DOCS) + 1
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
@@ -1650,7 +1649,7 @@ def test_thread_safe_delete_one(client_class):
     with ThreadPoolExecutor(max_workers=3) as executor:
         executor.map(do, filters)
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS - 3
+    assert coll.count_documents({}) == len(TEST_DOCS) - 3
 
     client, coll, imr = setup_many(client_class)
     filters = [
@@ -1659,7 +1658,7 @@ def test_thread_safe_delete_one(client_class):
         {'name': 'Secretarybird'}]
     with ThreadPoolExecutor(max_workers=3) as executor:
         executor.map(do, filters)
-    assert coll.count_documents({}) == LEN_TEST_DOCS - 1
+    assert coll.count_documents({}) == len(TEST_DOCS) - 1
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
@@ -1715,7 +1714,7 @@ def test_thread_safe_index(client_class):
     with ThreadPoolExecutor(max_workers=2) as executor:
         executor.map(io, test_docs)
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     assert coll.count_documents({'weight': {'$gte': 3}}) == lwg3
 
     tups = [
@@ -1726,7 +1725,7 @@ def test_thread_safe_index(client_class):
     with ThreadPoolExecutor(max_workers=2) as executor:
         executor.map(um, tups)
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     assert coll.count_documents({'weight': {'$gte': 3}}) == lwg3
     assert coll.count_documents({'weight': 5}) == lwg3
     assert coll.count_documents({'kingdom': 'mammal'}) == 0
@@ -1740,7 +1739,7 @@ def test_thread_safe_index(client_class):
     with ThreadPoolExecutor(max_workers=2) as executor:
         executor.map(ro, tups)
 
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     assert coll.count_documents({'kingdom': 'fm1'}) == 1
     assert coll.count_documents({'weight': 5}) == lwg3 - 1
     assert coll.count_documents({'weight': -1}) == 1
@@ -1748,9 +1747,9 @@ def test_thread_safe_index(client_class):
     tups = [{'weight': 5} for _ in range(lwg3 - 1)]
     with ThreadPoolExecutor(max_workers=2) as executor:
         executor.map(do, tups)
-    assert coll.count_documents({}) == LEN_TEST_DOCS - len(tups)
+    assert coll.count_documents({}) == len(TEST_DOCS) - len(tups)
     assert coll.count_documents({'weight': 5}) == 0
-    assert coll.count_documents({'weight': {'$ne': 5}}) == LEN_TEST_DOCS - lwg3 + 1
+    assert coll.count_documents({'weight': {'$ne': 5}}) == len(TEST_DOCS) - lwg3 + 1
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
@@ -1807,7 +1806,7 @@ def test_with_options(client_class):
 def test_close_memory():
     """ Close on memory should delete everything """
     client, coll, imr = setup_many(MongitaClientMemory)
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     assert client.engine._cache
     client.close()
     assert not client.engine._cache
@@ -1853,13 +1852,13 @@ def test_close_disk():
     """ Close on disk should delete only the cache """
     client, coll, imr = setup_many(_MongitaClientDisk)
     assert client.engine._cache
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     coll.create_index('kingdom')
     client.close()
     assert not client.engine._cache
     assert len(list(client.list_databases())) == 1
     assert len(list(client.db.list_collections())) == 1
-    assert coll.count_documents({}) == LEN_TEST_DOCS
+    assert coll.count_documents({}) == len(TEST_DOCS)
     assert client.engine._cache
     assert set(coll.distinct('name')) == set(d['name'] for d in TEST_DOCS)
     client.close()
@@ -1867,7 +1866,7 @@ def test_close_disk():
     client = _MongitaClientDisk()
     assert not client.engine._cache
     assert client.db.list_collection_names() == ['snake_hunter']
-    assert client.db.snake_hunter.count_documents({}) == LEN_TEST_DOCS
+    assert client.db.snake_hunter.count_documents({}) == len(TEST_DOCS)
     assert client.engine._cache
     assert set(coll.distinct('name')) == set(d['name'] for d in TEST_DOCS)
     client.close()
@@ -1884,7 +1883,7 @@ def test_close_disk():
 def test_graceful_deletion():
     client, coll, imr = setup_many(_MongitaClientDisk)
     assert coll.find_one({'_id': imr.inserted_ids[0]})
-    assert len(list(coll.find({}))) == LEN_TEST_DOCS
+    assert len(list(coll.find({}))) == len(TEST_DOCS)
     client.close()
 
     shutil.rmtree(TEST_DIR)
@@ -1939,7 +1938,7 @@ def test_flush():
     client = _MongitaClientDisk()
     client.db.coll.insert_many(TEST_DOCS * 1000)
     client = _MongitaClientDisk()
-    assert client.db.coll.count_documents({}) == LEN_TEST_DOCS * 1000
+    assert client.db.coll.count_documents({}) == len(TEST_DOCS) * 1000
 
 
 def test_defrag():
@@ -1988,17 +1987,17 @@ def test_sync_basic(monkeypatch):
     mongita_client = _MongitaClientDisk()
     mongita_client.mongita_test.snake_hunter.insert_many(TEST_DOCS)
     assert mongita_client['mongita_test'].list_collection_names() == ['snake_hunter']
-    assert mongita_client['mongita_test']['snake_hunter'].count_documents({}) == LEN_TEST_DOCS
+    assert mongita_client['mongita_test']['snake_hunter'].count_documents({}) == len(TEST_DOCS)
     mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR, force=True)
     mongodb_client = pymongo.MongoClient()
-    assert mongodb_client.mongita_test.snake_hunter.count_documents({}) == LEN_TEST_DOCS
+    assert mongodb_client.mongita_test.snake_hunter.count_documents({}) == len(TEST_DOCS)
     assert set(d['name'] for d in mongodb_client.mongita_test.snake_hunter.find({})) \
         == set(d['name'] for d in TEST_DOCS)
 
     monkeypatch.setattr('builtins.input', lambda: "y")
     mongita_client.mongita_test.snake_hunter_2.insert_many(TEST_DOCS)
     mongitasync('mongita', 'mongodb', 'mongita_test.snake_hunter_2', source_uri=TEST_DIR)
-    assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == LEN_TEST_DOCS
+    assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == len(TEST_DOCS)
     assert set(d['name'] for d in mongodb_client.mongita_test.snake_hunter_2.find({})) \
         == set(d['name'] for d in TEST_DOCS)
 
@@ -2007,21 +2006,21 @@ def test_sync_basic(monkeypatch):
     mongita_client.mongita_test.snake_hunter_3.insert_many(TEST_DOCS)
     mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR)
     assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == 0
-    assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == LEN_TEST_DOCS
+    assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == len(TEST_DOCS)
 
     # do drop database
     monkeypatch.setattr('builtins.input', lambda: "yesall")
     mongita_client.drop_database('mongita_test')
     mongita_client.mongita_test.snake_hunter_3.insert_many(TEST_DOCS)
     mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR)
-    assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == LEN_TEST_DOCS
+    assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == len(TEST_DOCS)
     assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == 0
 
     # > 1000 documents
     mongita_client.mongita_test.drop_collection('snake_hunter_3')
     mongita_client.mongita_test.snake_hunter_3.insert_many(TEST_DOCS * 150)
     mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR)
-    assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == LEN_TEST_DOCS * 150
+    assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == len(TEST_DOCS) * 150
 
     # other direction. Two collections
     mongita_client.drop_database('mongita_test')
@@ -2029,5 +2028,5 @@ def test_sync_basic(monkeypatch):
     mongitasync('mongodb', 'mongita', ['mongita_test.snake_hunter_2',
                                        'mongita_test.snake_hunter_3'],
                 source_uri='mongodb://localhost:27017', destination_uri=TEST_DIR)
-    assert mongita_client.mongita_test.snake_hunter_2.count_documents({}) == LEN_TEST_DOCS
-    assert mongita_client.mongita_test.snake_hunter_3.count_documents({}) == LEN_TEST_DOCS * 150
+    assert mongita_client.mongita_test.snake_hunter_2.count_documents({}) == len(TEST_DOCS)
+    assert mongita_client.mongita_test.snake_hunter_3.count_documents({}) == len(TEST_DOCS) * 150
