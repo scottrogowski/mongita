@@ -22,43 +22,70 @@ from mongita import (MongitaClientMemory, MongitaClientDisk, ASCENDING, DESCENDI
 from mongita.test.util import TEST_DOCS
 
 
-TEST_DIR = os.path.join(tempfile.gettempdir(), 'mongita_unittests')
-_MongitaClientDisk = functools.partial(MongitaClientDisk, TEST_DIR)
-CLIENTS = (MongitaClientMemory, _MongitaClientDisk)
+# Fixtures
+@pytest.fixture
+def mongita_test_dir(tmpdir):
+    return tmpdir
+
+def get_client(client_class, pth):
+    if client_class == MongitaClientMemory:
+        client = client_class()
+    else:
+        client = client_class(pth)
+
+    coll = client.db.snake_hunter
+    return client, coll
+
+@pytest.fixture
+def empty_database(request, mongita_test_dir):
+    client, coll = get_client(request.param[0], mongita_test_dir)
+    assert coll.count_documents({}) == 0
+    return client, coll
+
+@pytest.fixture
+def single_database(request, mongita_test_dir):
+    client, coll = get_client(request.param[0], mongita_test_dir)
+    ior = coll.insert_one(TEST_DOCS[0])
+    assert '_id' not in TEST_DOCS[0]
+    return client, coll, ior
+
+@pytest.fixture
+def multi_database(request, mongita_test_dir):
+    client, coll = get_client(request.param[0], mongita_test_dir)
+    imr = coll.insert_many(TEST_DOCS)
+    assert not any(['_id' in d for d in TEST_DOCS])
+    return client, coll, imr
 
 
-def remove_test_dir():
-    if os.path.exists(TEST_DIR):
-        shutil.rmtree(TEST_DIR)
+CLIENTS = (MongitaClientMemory, MongitaClientDisk)
 
 
 def clear_pymongo():
     pymongo.MongoClient().drop_database('mongita_test')
 
-
-def setup_one(client_class):
-    remove_test_dir()
-    assert not os.path.exists(TEST_DIR)
-    client = client_class()
-    coll = client.db.snake_hunter
+# LEGACY
+def setup_one(client_class, tmpdir):
+    shutil.rmtree(tmpdir, ignore_errors = True)
+    tmpdir.mkdir()
+    client, coll = get_client(client_class, tmpdir)
     ior = coll.insert_one(TEST_DOCS[0])
     assert '_id' not in TEST_DOCS[0]
     return client, coll, ior
 
-
-def setup_many(client_class):
-    remove_test_dir()
-    assert not os.path.exists(TEST_DIR)
-    client = client_class()
+# LEGACY
+def setup_many(client_class, tmpdir):
+    shutil.rmtree(tmpdir, ignore_errors = True)
+    tmpdir.mkdir()
+    client, coll = get_client(client_class, tmpdir)
     coll = client.db.snake_hunter
     imr = coll.insert_many(TEST_DOCS)
     assert not any(['_id' in d for d in TEST_DOCS])
     return client, coll, imr
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_insert_one(client_class):
-    client, coll, ior = setup_one(client_class)
+@pytest.mark.parametrize('single_database', [CLIENTS], indirect=True)
+def test_insert_one(single_database):
+    client, coll, ior = single_database
 
     # document required
     with pytest.raises(TypeError):
@@ -95,9 +122,9 @@ def test_insert_one(client_class):
         coll.insert_one(doc)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_insert_many(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_insert_many(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(TypeError):
         coll.insert_many()
     with pytest.raises(errors.PyMongoError):
@@ -122,9 +149,9 @@ def test_insert_many(client_class):
     assert coll.find_one({'_id': 'id2'})
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_count_documents_one(client_class):
-    client, coll, ior = setup_one(client_class)
+@pytest.mark.parametrize('single_database', [CLIENTS], indirect=True)
+def test_count_documents_one(single_database):
+    client, coll, ior = single_database
     with pytest.raises(TypeError):
         coll.count_documents()
     assert coll.count_documents({}) == 1
@@ -136,9 +163,9 @@ def test_count_documents_one(client_class):
     assert coll.count_documents({'blah': 'blah'}) == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_find_one(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_find_one(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
         coll.find_one(['hi'])
     with pytest.raises(errors.PyMongoError):
@@ -203,9 +230,9 @@ def test_find_one(client_class):
     assert not doc
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_find(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_find(multi_database):
+    client, coll, imr = multi_database
     doc_cursor = coll.find()
     assert isinstance(doc_cursor, cursor.Cursor)
     docs = list(doc_cursor)
@@ -245,22 +272,26 @@ def test_find(client_class):
     assert len(finds) == len(TEST_DOCS)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_find_in_list(client_class):
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_find_in_list(multi_database):
     """Test for fix with find in list"""
-    client, coll, imr = setup_many(client_class)
+    client, coll, imr = multi_database
     assert coll.count_documents({'continents': 'EA'}) == 4
     assert coll.find_one({'continents': 'NA'})['name'] == "Human"
 
-    client, coll, imr = setup_many(client_class)
+
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_find_in_index_list(multi_database):
+    """Test for fix with find in list"""
+    client, coll, imr = multi_database
     coll.create_index('continents')
     assert coll.count_documents({'continents': 'EA'}) == 4
     assert coll.find_one({'continents': 'NA'})['name'] == "Human"
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_cursor(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_cursor(multi_database):
+    client, coll, imr = multi_database
     doc_cursor = coll.find()
 
     with pytest.raises(errors.MongitaNotImplementedError):
@@ -363,9 +394,9 @@ def test_cursor(client_class):
         next(doc_cursor)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_limit(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_limit(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(TypeError):
         coll.find().limit(2.0)
 
@@ -383,9 +414,9 @@ def test_limit(client_class):
         doc_cursor.limit(2)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_skip(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_skip(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(TypeError):
         coll.find({}).skip(2.0)
     with pytest.raises(TypeError):
@@ -421,9 +452,9 @@ def test_skip(client_class):
         doc_cursor.skip(2)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_replace_one(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_replace_one(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(TypeError):
         coll.replace_one()
     with pytest.raises(TypeError):
@@ -470,9 +501,9 @@ def test_replace_one(client_class):
     assert ur.modified_count == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_filters(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_filters(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
         coll.find({'kingdom': {'$bigger': 'bird'}})
 
@@ -502,82 +533,79 @@ def test_filters(client_class):
         list(coll.find({'kingdom': {'$nin': 'bird'}}))
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_in_filter(client_class):
+@pytest.mark.parametrize("do_make_idx", (False, True))
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_in_filter(multi_database, do_make_idx):
     # # From https://github.com/scottrogowski/mongita/issues/18
+    client, coll, imr = multi_database
+    if do_make_idx:
+        coll.create_index("kingdom")
+        coll.create_index("continents")
 
-    for do_make_idx in (False, True):
-        client, coll, imr = setup_many(client_class)
-        if do_make_idx:
-            coll.create_index("kingdom")
-            coll.create_index("continents")
+    assert coll.count_documents({'kingdom': {'$in': ['reptile', 'bird']}}) == 2
+    assert coll.count_documents({'kingdom': {'$nin': ['reptile', 'bird']}}) == len(TEST_DOCS) - 2
 
-        assert coll.count_documents({'kingdom': {'$in': ['reptile', 'bird']}}) == 2
-        assert coll.count_documents({'kingdom': {'$nin': ['reptile', 'bird']}}) == len(TEST_DOCS) - 2
+    assert coll.count_documents({'continents': {'$in': ['EA', 'AF']}}) == \
+        coll.count_documents({'continents': {'$ne': None}})
+    assert set(d['name'] for d in coll.find({'continents': {'$in': ['NA', 'AF']}})) == \
+        {'Meercat', 'Honey Badger', 'Secretarybird', 'Human'}
+    assert set(d['name'] for d in coll.find({'continents': {'$in': ['SA']}})) == \
+        {'Human'}
+    assert coll.count_documents({'continents': {'$in': []}}) == 0
 
-        assert coll.count_documents({'continents': {'$in': ['EA', 'AF']}}) == \
-            coll.count_documents({'continents': {'$ne': None}})
-        assert set(d['name'] for d in coll.find({'continents': {'$in': ['NA', 'AF']}})) == \
-            {'Meercat', 'Honey Badger', 'Secretarybird', 'Human'}
-        assert set(d['name'] for d in coll.find({'continents': {'$in': ['SA']}})) == \
-            {'Human'}
-        assert coll.count_documents({'continents': {'$in': []}}) == 0
-
-        assert coll.count_documents({'continents': {'$nin': ['EA', 'AF']}}) == 2
-        assert coll.count_documents({'continents': {'$nin': ['NA', 'SA']}}) == len(TEST_DOCS) - 1
-        assert set(d['name'] for d in coll.find({'continents': {'$nin': ['NA', 'AF']}})) == \
-            {'Indian grey mongoose', 'King Cobra', 'Placeholder', 'Placeholder2'}
-        assert coll.count_documents({'continents': {'$nin': ['SA']}}) == len(TEST_DOCS) - 1
-        assert coll.count_documents({'continents': {'$nin': ['ABC']}}) == len(TEST_DOCS)
-        assert coll.count_documents({'continents': {'$nin': []}}) == len(TEST_DOCS)
+    assert coll.count_documents({'continents': {'$nin': ['EA', 'AF']}}) == 2
+    assert coll.count_documents({'continents': {'$nin': ['NA', 'SA']}}) == len(TEST_DOCS) - 1
+    assert set(d['name'] for d in coll.find({'continents': {'$nin': ['NA', 'AF']}})) == \
+        {'Indian grey mongoose', 'King Cobra', 'Placeholder', 'Placeholder2'}
+    assert coll.count_documents({'continents': {'$nin': ['SA']}}) == len(TEST_DOCS) - 1
+    assert coll.count_documents({'continents': {'$nin': ['ABC']}}) == len(TEST_DOCS)
+    assert coll.count_documents({'continents': {'$nin': []}}) == len(TEST_DOCS)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_filter_combos(client_class):
+@pytest.mark.parametrize("do_make_idx", (False, True))
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_filter_combos(multi_database, do_make_idx):
     # The code for combining multiple filters together is rather complicated
     # this checks that the filters are actually working as anticipated.
+    client, coll, imr = multi_database
+    if do_make_idx:
+        coll.create_index("weight")
+        coll.create_index("continents")
+        coll.create_index("attrs.colors")
 
-    for do_make_idx in (False, True):
-        print("do_make_idx", do_make_idx)
-        client, coll, imr = setup_many(client_class)
-        if do_make_idx:
-            coll.create_index("weight")
-            coll.create_index("continents")
-            coll.create_index("attrs.colors")
-
-        # TODO human color is not a list. Does that make sense?
-        assert coll.count_documents({'continents': {'$in': ['AF', 'NA'],
-                                                    '$nin': ['EA']}}) == 2
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']}}) == 3
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']},
-                                     'weight': {'$gt': 2}}) == 1
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']},
-                                     'weight': {'$lt': 2}}) == 2
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']},
-                                     'weight': {'$eq': 1.4}}) == 1
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']},
-                                     'weight': {'$eq': 1.5}}) == 0
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']},
-                                     'weight': {'$ne': 1.4}}) == 2
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']},
-                                     'weight': {'$ne': 1.4,
-                                                '$gt': 1}}) == 1
-        assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
-                                                      '$nin': ['black']},
-                                     'weight': {'$lt': 1,
-                                                '$ne': .75}}) == 0
+    # TODO human color is not a list. Does that make sense?
+    assert coll.count_documents({'continents': {'$in': ['AF', 'NA'],
+                                                '$nin': ['EA']}}) == 2
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']}}) == 3
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']},
+                                    'weight': {'$gt': 2}}) == 1
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']},
+                                    'weight': {'$lt': 2}}) == 2
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']},
+                                    'weight': {'$eq': 1.4}}) == 1
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']},
+                                    'weight': {'$eq': 1.5}}) == 0
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']},
+                                    'weight': {'$ne': 1.4}}) == 2
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']},
+                                    'weight': {'$ne': 1.4,
+                                            '$gt': 1}}) == 1
+    assert coll.count_documents({'attrs.colors': {'$in': ['brown', 'grey'],
+                                                    '$nin': ['black']},
+                                    'weight': {'$lt': 1,
+                                            '$ne': .75}}) == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_update_one(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_update_one(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
         coll.update_one({}, {}, upsert=True)
     with pytest.raises(errors.PyMongoError):
@@ -641,9 +669,9 @@ def test_update_one(client_class):
         coll.update_one({'name': 'fake'}, {'$set': {'_id': 5}})
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_update_many(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_update_many(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
         coll.update_many({}, {}, upsert=True)
     with pytest.raises(errors.PyMongoError):
@@ -670,9 +698,9 @@ def test_update_many(client_class):
            set(d['weight'] + 1 if isinstance(d.get('weight'), Number) and d.get('weight') < 4 else d.get('weight') for d in TEST_DOCS)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_push(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_push(multi_database):
+    client, coll, imr = multi_database
     assert len(coll.find_one({"name": "Meercat"})["continents"]) == 1
     coll.update_one({"name": "Meercat"}, {"$push": {"continents": "foobar"}})
     new_meercat_continents = coll.find_one({"name": "Meercat"})["continents"]
@@ -695,14 +723,15 @@ def test_push(client_class):
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
-def test_no_leak(client_class):
+def test_no_leak(client_class, tmpdir):
     # Test that modifying documents by various means after insert/retrieval doesn't
     # impact what is stored
 
     def fresh_coll():
-        remove_test_dir()
-        assert not os.path.exists(TEST_DIR)
-        client = client_class()
+        shutil.rmtree(tmpdir)
+        assert not os.path.exists(tmpdir)
+        tmpdir.mkdir()
+        client, _ = get_client(client_class, tmpdir)
         coll = client.db.snake_hunter
         return client, coll
 
@@ -776,18 +805,18 @@ def test_no_leak(client_class):
 
 
 @pytest.mark.parametrize("client_class", CLIENTS)
-def test_no_leak_push(client_class):
+def test_no_leak_push(client_class, tmpdir):
     # adresses leak found in by https://github.com/scottrogowski/mongita/pull/16
     def insert_many():
-        client, coll, imr = setup_many(client_class)
+        client, coll, imr = setup_many(client_class, tmpdir)
         return coll
 
     def insert_one():
-        client, coll, imr = setup_one(client_class)
+        client, coll, imr = setup_one(client_class, tmpdir)
         return coll
 
     def replace_one():
-        client, coll, imr = setup_many(client_class)
+        client, coll, imr = setup_many(client_class, tmpdir)
         coll.replace_one({"name": "Meercat"}, coll.find_one({"name": "Human"}))
         return coll
 
@@ -805,9 +834,9 @@ def test_no_leak_push(client_class):
         assert array_final == [*array_initial, push_value]
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_inc_non_num(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_inc_non_num(multi_database):
+    client, coll, imr = multi_database
 
     with pytest.raises(errors.MongitaError):
         coll.update_one({}, {"$inc": {"name": 10}})
@@ -816,9 +845,9 @@ def test_inc_non_num(client_class):
         coll.update_one({}, {"$inc": {"weight": "10"}})
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_distinct(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_distinct(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
         coll.distinct(5)
     dist = coll.distinct('name')
@@ -832,9 +861,9 @@ def test_distinct(client_class):
     assert set(dist) == set(d['family'] for d in TEST_DOCS if d.get('kingdom') == 'mammal')
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_delete_one(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_delete_one(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(TypeError):
         coll.delete_one()
     dor = coll.delete_one({})
@@ -853,9 +882,9 @@ def test_delete_one(client_class):
     assert dor.deleted_count == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_delete_many(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_delete_many(multi_database):
+    client, coll, imr = multi_database
     with pytest.raises(TypeError):
         coll.delete_many()
     dor = coll.delete_many({})
@@ -881,9 +910,9 @@ def test_delete_many(client_class):
     assert coll.count_documents({}) == len(TEST_DOCS) - num_mammals
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_nested(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_nested(multi_database):
+    client, coll, imr = multi_database
 
     assert set(coll.distinct('attrs.species')) == set([d['attrs']['species'] for d in TEST_DOCS if 'attrs' in d])
 
@@ -952,9 +981,9 @@ def test_nested(client_class):
     assert coll.count_documents({'attrs.dict': {'hello': ['w', 'orld!']}}) == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_basic_validation(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_basic_validation(multi_database):
+    client, coll, imr = multi_database
 
     with pytest.raises(errors.PyMongoError):
         coll.insert_one('')
@@ -970,9 +999,9 @@ def test_basic_validation(client_class):
         coll.insert_one({'_id': 5, 'param': 'param'})
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_collection(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_collection(multi_database):
+    client, coll, imr = multi_database
     assert coll.name == 'snake_hunter'
     assert coll.full_name == 'db.snake_hunter'
     assert isinstance(repr(coll), str)
@@ -985,9 +1014,9 @@ def test_collection(client_class):
     assert coll2.name == 'snake_hunter.blah'
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_database(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_database(multi_database):
+    client, coll, imr = multi_database
     db = client.db
     assert db.name == 'db'
     assert isinstance(repr(db), str)
@@ -1033,9 +1062,9 @@ def test_database(client_class):
         db['']
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_client(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_client(multi_database):
+    client, coll, imr = multi_database
     db = coll.database
     assert isinstance(repr(client), str)
     assert isinstance(db, database.Database)
@@ -1072,16 +1101,15 @@ def test_client(client_class):
         client['']
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_empty_client(client_class):
-    client = MongitaClientMemory()
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_empty_client(empty_database):
+    client, coll = empty_database
     assert client.list_database_names() == []
     assert client.db.list_collection_names() == []
     assert client.db.coll.count_documents({}) == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_bad_import(client_class):
+def test_bad_import():
     with pytest.raises(mongita.errors.MongitaNotImplementedError):
         mongita.InsertOne()
     with pytest.raises(AttributeError):
@@ -1097,9 +1125,9 @@ def test_bad_import(client_class):
 #     assert Location(_id='c').path == 'c'
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_two_dbs_and_collections(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_two_dbs_and_collections(multi_database):
+    client, coll, imr = multi_database
     client.db.snakes_on_a_plane.insert_one({'motherfucking': 'snakes'})
     assert len(client.db.list_collection_names()) == 2
     assert 'snakes_on_a_plane' in client.db.list_collection_names()
@@ -1112,16 +1140,16 @@ def test_two_dbs_and_collections(client_class):
     client.drop_database('test_db')
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_not_real_drops(client_class):
-    client = client_class()
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_not_real_drops(empty_database):
+    client, coll = empty_database
     client.drop_database('not_real')
     client.db.drop_collection('not_real')
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_drop_and_add(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_drop_and_add(multi_database):
+    client, coll, imr = multi_database
     client.db.drop_collection('snake_hunter')
     assert client['db']['snake_hunter'].count_documents({}) == 0
     assert coll.count_documents({}) == 0
@@ -1133,9 +1161,9 @@ def test_drop_and_add(client_class):
     assert coll.count_documents({}) == 1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_drop_and_add_database(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_drop_and_add_database(multi_database):
+    client, coll, imr = multi_database
     client.drop_database('db')
     assert client.db.snake_hunter.count_documents({}) == 0
     coll.insert_one({'hello': 'world'})
@@ -1146,9 +1174,9 @@ def test_drop_and_add_database(client_class):
     assert coll.count_documents({}) == 1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_drop_and_add_database_collection(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_drop_and_add_database_collection(multi_database):
+    client, coll, imr = multi_database
     client.drop_database('db')
     client.db.drop_collection('snake_hunter')
     assert client.db.snake_hunter.count_documents({}) == 0
@@ -1161,9 +1189,9 @@ def test_drop_and_add_database_collection(client_class):
     assert coll.count_documents({}) == 1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_drop_bug(client_class):
-    client, _, _ = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_drop_bug(multi_database):
+    client, _, _ = multi_database
     database = 'ffer'
     collection = 'visits'
     client.drop_database(database)
@@ -1181,15 +1209,15 @@ def test_drop_bug(client_class):
     dest_coll.insert_many([{'5': '6'}, {'7': '8'}])
 
 
-def test_every_other_drop_bug():
-    client = _MongitaClientDisk()
+def test_every_other_drop_bug(tmpdir):
+    client, _ = get_client(MongitaClientDisk, tmpdir)
     client.db.snake_hunter_1.insert_many(TEST_DOCS)
     client.db.snake_hunter_2.insert_many(TEST_DOCS)
     client.db.snake_hunter_3.insert_many(TEST_DOCS)
     client.db.snake_hunter_4.insert_many(TEST_DOCS)
     client.db.snake_hunter_5.insert_many(TEST_DOCS)
     client.drop_database('db')
-    client = _MongitaClientDisk()
+    client, _ = get_client(MongitaClientDisk, tmpdir)
     assert client.db.snake_hunter_1.count_documents({}) == 0
     assert client.db.snake_hunter_2.count_documents({}) == 0
     assert client.db.snake_hunter_3.count_documents({}) == 0
@@ -1197,10 +1225,9 @@ def test_every_other_drop_bug():
     assert client.db.snake_hunter_5.count_documents({}) == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_list_dbs_collections(client_class):
-    remove_test_dir()
-    client = client_class()
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_list_dbs_collections(empty_database, tmpdir):
+    client, _ = empty_database
     assert len(list(client.list_databases())) == 0
     assert len(list(client.db.list_collections())) == 0
     assert len(list(client.list_databases())) == 0
@@ -1208,7 +1235,7 @@ def test_list_dbs_collections(client_class):
     client.db.coll.insert_one({'test': 'test'})
     client.close()
 
-    client = client_class()
+    client, _ = get_client(type(client), tmpdir)
     if isinstance(client, MongitaClientMemory):
         expected_cnt = 0
     else:
@@ -1219,9 +1246,9 @@ def test_list_dbs_collections(client_class):
     assert len(list(client.list_databases())) == expected_cnt
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_indicies_basic(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_indicies_basic(multi_database):
+    client, coll, imr = multi_database
 
     with pytest.raises(mongita.errors.PyMongoError):
         coll.create_index('')
@@ -1283,12 +1310,11 @@ def test_indicies_basic(client_class):
         coll.drop_index('kingdom_a')
 
 
-@pytest.mark.parametrize("client_class", CLIENTS[1:])
-def test_indicies_delete(client_class):
+@pytest.mark.parametrize('single_database', [CLIENTS[1:]], indirect=True)
+def test_indicies_insert(single_database, tmpdir):
     """When we insert documents from the DB, are the relevant indices also updated?"""
     # Insert some docs before the index, some after.
-    remove_test_dir()
-    client, coll, imr = setup_one(client_class)
+    client, coll, imr = single_database
     idx_name = coll.create_index('name')
     coll.insert_many(TEST_DOCS[1:])
 
@@ -1298,7 +1324,7 @@ def test_indicies_delete(client_class):
 
     # Close and re-open.
     client.close()
-    client = client_class()
+    client, _ = get_client(type(client), tmpdir)
     coll = client.db.snake_hunter
 
     # If we drop our index, can we still search?
@@ -1316,11 +1342,11 @@ def test_indicies_delete(client_class):
     assert coll.count_documents({'name': TEST_DOCS[2]['name']}) == 1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_indicies_delete(client_class):
+@pytest.mark.parametrize('single_database', [CLIENTS[1:]], indirect=True)
+def test_indicies_delete(single_database):
     """When we delete documents from the DB, are the relevant indices also updated?"""
     # Insert some docs before the index, some after.
-    client, coll, imr = setup_one(client_class)
+    client, coll, imr = single_database
     idx_name = coll.create_index('name')
     coll.insert_many(TEST_DOCS[1:])
 
@@ -1331,9 +1357,9 @@ def test_indicies_delete(client_class):
     assert len(metadata['indexes'][idx_name]['idx']) == len(TEST_DOCS) -1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_indicies_filters(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_indicies_filters(multi_database):
+    client, coll, imr = multi_database
 
     coll.create_index('weight')
     coll.create_index('kingdom')
@@ -1371,10 +1397,9 @@ def test_indicies_filters(client_class):
         coll.count_documents({'kingdom': {'$nin': 'bird'}})
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_indicies_flow(client_class):
-    remove_test_dir()
-    client = client_class()
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_indicies_flow(empty_database):
+    client, _ = empty_database
     coll = client.db.coll
     coll.create_index("weight")
     assert len(coll.index_information()) == 2
@@ -1427,10 +1452,9 @@ def test_indicies_flow(client_class):
     assert coll.count_documents({}) == 0
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_io(client_class):
-    remove_test_dir()
-    client = client_class()
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_thread_safe_io(empty_database):
+    client, _ = empty_database
     def insert_one(doc):
         client.db.snake_hunter.insert_one(doc)
 
@@ -1449,10 +1473,9 @@ def flatten(list_of_lists):
     return [y for x in list_of_lists for y in x]
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_im(client_class):
-    remove_test_dir()
-    client = client_class()
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_thread_safe_im(empty_database):
+    client, _ = empty_database
     def insert_many(docs):
         client.db.snake_hunter.insert_many(docs)
 
@@ -1474,9 +1497,9 @@ def test_thread_safe_im(client_class):
     assert client.db.snake_hunter.count_documents({'name': 'Human'}) == 8
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_uo(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_uo(multi_database):
+    client, coll, imr = multi_database
 
     def update_one(tup):
         filter, replacement = tup
@@ -1525,9 +1548,9 @@ def test_thread_safe_uo(client_class):
     assert coll.count_documents({'weight': 8}) == len(TEST_DOCS)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_update_many(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_update_many(multi_database):
+    client, coll, imr = multi_database
 
     def um(tup):
         filter, update = tup
@@ -1566,9 +1589,9 @@ def test_thread_safe_update_many(client_class):
     assert set(coll.distinct('age')) == {20, -1}
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_replace_one(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_replace_one(multi_database, tmpdir):
+    client, coll, imr = multi_database
 
     def ro(tup):
         filter, doc = tup
@@ -1606,7 +1629,7 @@ def test_thread_safe_replace_one(client_class):
 
     # Now this should definitely result in two different replaces. We are
     # pulling two birds with weight <2 and changing their weight to > 2
-    client, coll, imr = setup_many(client_class)
+    client, coll, imr = setup_many(type(client), tmpdir)
     tups = [
         ({'weight': {'$lt': 3}}, {'weight': 4, 'bird': 'bird5'}),
         ({'weight': {'$lt': 3}}, {'weight': 5, 'bird': 'bird6'}),
@@ -1617,9 +1640,9 @@ def test_thread_safe_replace_one(client_class):
            coll.count_documents({'bird': 'bird6'}) == 2
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_replace_one_upsert(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_replace_one_upsert(multi_database):
+    client, coll, imr = multi_database
 
     def ro(tup):
         filter, doc = tup
@@ -1638,9 +1661,9 @@ def test_thread_safe_replace_one_upsert(client_class):
     assert coll.count_documents({}) == len(TEST_DOCS) + 1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_delete_one(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_delete_one(multi_database, tmpdir):
+    client, coll, imr = multi_database
 
     def do(f):
         coll.delete_one(f)
@@ -1651,7 +1674,7 @@ def test_thread_safe_delete_one(client_class):
 
     assert coll.count_documents({}) == len(TEST_DOCS) - 3
 
-    client, coll, imr = setup_many(client_class)
+    client, coll, imr = setup_many(type(client), tmpdir)
     filters = [
         {'name': 'Secretarybird'},
         {'name': 'Secretarybird'},
@@ -1661,9 +1684,9 @@ def test_thread_safe_delete_one(client_class):
     assert coll.count_documents({}) == len(TEST_DOCS) - 1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_delete_many(client_class):
-    client, coll, imr = setup_many(client_class)
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_delete_many(multi_database, tmpdir):
+    client, coll, imr = multi_database
 
     def dm(f):
         coll.delete_many(f)
@@ -1674,7 +1697,7 @@ def test_thread_safe_delete_many(client_class):
 
     assert coll.count_documents({}) == 0
 
-    client, coll, imr = setup_many(client_class)
+    client, coll, imr = setup_many(type(client), tmpdir)
     filters = [
         {'weight': {'$lt': 3}},
         {'weight': {'$lt': 3}},
@@ -1685,10 +1708,9 @@ def test_thread_safe_delete_many(client_class):
     assert coll.count_documents({}) == len([d for d in TEST_DOCS if not isinstance(d.get('weight'), Number) or d.get('weight') >= 3])
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_thread_safe_index(client_class):
-    client = client_class()
-    coll = client.db.coll
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_thread_safe_index(empty_database):
+    client, coll = empty_database
     coll.create_index('weight')
     coll.create_index('kingdom')
 
@@ -1752,26 +1774,25 @@ def test_thread_safe_index(client_class):
     assert coll.count_documents({'weight': {'$ne': 5}}) == len(TEST_DOCS) - lwg3 + 1
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_immediate_index(client_class):
-    remove_test_dir()
-    client = client_class()
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_immediate_index(empty_database, tmpdir):
+    client, coll = empty_database
     assert len(client.a.b.index_information()) == 1
 
-    client = client_class()
+    client, _ = get_client(type(client), tmpdir)
     client.a.c.create_index("hello")
     client.a.c.insert_one({'hello': 'world'})
     assert client.a.c.count_documents({'hello': 'world'}) == 1
 
-    client = client_class()
+    client, _ = get_client(type(client), tmpdir)
     with pytest.raises(errors.OperationFailure):
         client.a.d.drop_index("hello")
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_read_write_concern(client_class):
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_read_write_concern(empty_database):
     """ These are mostly dummies """
-    client = client_class()
+    client, _ = empty_database
     assert isinstance(client.read_concern, read_concern.ReadConcern)
     assert isinstance(client.write_concern, write_concern.WriteConcern)
     assert client.read_concern.document == {}
@@ -1789,10 +1810,10 @@ def test_read_write_concern(client_class):
         write_concern.WriteConcern(w=3)
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_with_options(client_class):
+@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+def test_with_options(empty_database):
     """ With option is a dummy for now """
-    client = client_class()
+    client, _ = empty_database
     coll = client.db.coll
 
     coll2 = coll.with_options(read_concern=read_concern.ReadConcern())
@@ -1803,9 +1824,10 @@ def test_with_options(client_class):
         coll.with_options(codec_options="TEST")
 
 
-def test_close_memory():
+@pytest.mark.parametrize('multi_database', [[MongitaClientMemory]], indirect=True)
+def test_close_memory(multi_database, tmpdir):
     """ Close on memory should delete everything """
-    client, coll, imr = setup_many(MongitaClientMemory)
+    client, coll, imr = multi_database
     assert coll.count_documents({}) == len(TEST_DOCS)
     assert client.engine._cache
     client.close()
@@ -1814,18 +1836,15 @@ def test_close_memory():
     assert set(coll.distinct('name')) == set()
     client.close()
     assert not client.engine._cache
-    client = MongitaClientMemory()
+    client, _ = get_client(type(client), tmpdir)
     assert not client.engine._cache
     assert client.db.snake_hunter.count_documents({}) == 0
     assert set(coll.distinct('name')) == set()
 
 
-def test_secure_disk():
-    try:
-        shutil.rmtree(TEST_DIR)
-    except:
-        pass
-    client = _MongitaClientDisk()
+@pytest.mark.parametrize('empty_database', [[MongitaClientDisk]], indirect=True)
+def test_secure_disk(empty_database):
+    client, _ = empty_database
     with pytest.raises(errors.InvalidName):
         client['../evil']['./very'].insert_one({'boo': 'boo'})
     client.close()
@@ -1837,7 +1856,7 @@ def test_secure_disk():
     assert list(client.CON.list_collection_names()) == ['NUL']
     full_path = client.engine._get_full_path('CON.NUL')
     assert not full_path.startswith('CON')
-    assert not full_path[len(client.engine.base_storage_path) + 1:].startswith('CON')
+    assert not full_path[len(str(client.engine.base_storage_path)) + 1:].startswith('CON')
 
     # long name
     with pytest.raises(errors.InvalidName):
@@ -1848,9 +1867,10 @@ def test_secure_disk():
         client.db.c.insert_one({'$boo': 'boo'})
 
 
-def test_close_disk():
+@pytest.mark.parametrize('multi_database', [[MongitaClientDisk]], indirect=True)
+def test_close_disk(multi_database, tmpdir):
     """ Close on disk should delete only the cache """
-    client, coll, imr = setup_many(_MongitaClientDisk)
+    client, coll, imr = multi_database
     assert client.engine._cache
     assert coll.count_documents({}) == len(TEST_DOCS)
     coll.create_index('kingdom')
@@ -1863,7 +1883,7 @@ def test_close_disk():
     assert set(coll.distinct('name')) == set(d['name'] for d in TEST_DOCS)
     client.close()
     assert not client.engine._cache
-    client = _MongitaClientDisk()
+    client, _ = get_client(type(client), tmpdir)
     assert not client.engine._cache
     assert client.db.list_collection_names() == ['snake_hunter']
     assert client.db.snake_hunter.count_documents({}) == len(TEST_DOCS)
@@ -1872,22 +1892,25 @@ def test_close_disk():
     client.close()
 
     # remove the whole thing. It should get recreated
-    shutil.rmtree(TEST_DIR)
-    client = _MongitaClientDisk()
+    shutil.rmtree(tmpdir)
+    tmpdir.mkdir()
+    client, _ = get_client(type(client), tmpdir)
     assert not client.engine._cache
     assert client.db.snake_hunter.count_documents({}) == 0
     dor = client.db.snake_hunter.delete_one({'_id': 'fake_id'})
     assert dor.deleted_count == 0
 
 
-def test_graceful_deletion():
-    client, coll, imr = setup_many(_MongitaClientDisk)
+@pytest.mark.parametrize('multi_database', [[MongitaClientDisk]], indirect=True)
+def test_graceful_deletion(multi_database, tmpdir):
+    client, coll, imr = multi_database
     assert coll.find_one({'_id': imr.inserted_ids[0]})
     assert len(list(coll.find({}))) == len(TEST_DOCS)
     client.close()
 
-    shutil.rmtree(TEST_DIR)
-    client = _MongitaClientDisk()
+    shutil.rmtree(tmpdir)
+    tmpdir.mkdir()
+    client, _ = get_client(type(client), tmpdir)
     assert list(client.list_databases()) == []
     coll = client.db.snake_hunter
     assert not coll.find_one({'_id': imr.inserted_ids[0]})
@@ -1896,8 +1919,9 @@ def test_graceful_deletion():
     assert coll.count_documents({}) == 0
 
 
-def test_strict():
-    client, coll, imr = setup_many(MongitaClientMemory)
+@pytest.mark.parametrize('multi_database', [[MongitaClientMemory]], indirect=True)
+def test_strict(multi_database):
+    client, coll, imr = multi_database
     assert not client.engine._strict
 
     im = coll.insert_one({'reason': 'bad date', 'dt': date(2020, 1, 1)})
@@ -1932,18 +1956,18 @@ def test_strict():
     assert len(coll.index_information()) == 1
 
 
-def test_flush():
+@pytest.mark.parametrize('multi_database', [[MongitaClientDisk]], indirect=True)
+def test_flush(multi_database, tmpdir):
     # Addresses a bug when we don't flush fast enough
-    remove_test_dir()
-    client = _MongitaClientDisk()
+    client, _, _ = multi_database
     client.db.coll.insert_many(TEST_DOCS * 1000)
-    client = _MongitaClientDisk()
+    client, _ = get_client(type(client), tmpdir)
     assert client.db.coll.count_documents({}) == len(TEST_DOCS) * 1000
 
 
-def test_defrag():
-    remove_test_dir()
-    client = _MongitaClientDisk()
+@pytest.mark.parametrize('empty_database', [[MongitaClientDisk]], indirect=True)
+def test_defrag(empty_database, tmpdir):
+    client, _ = empty_database
     client.db.coll.create_index('val')
     client.db.coll.insert_many(TEST_DOCS * 100)
     fh = client.engine._get_coll_fh('db.coll')
@@ -1954,7 +1978,7 @@ def test_defrag():
     assert fh.tell() == pos
 
     client.close()
-    client = _MongitaClientDisk()
+    client, _ = get_client(type(client), tmpdir)
     ur = client.db.coll.update_many({'val': {'$gt': .5}}, {'$set': {'attrs': {}, 'spotted': None}})
     assert ur.modified_count == len([d for d in TEST_DOCS if d.get('val') and d['val'] > .5]) * 100
     fh = client.engine._get_coll_fh('db.coll')
@@ -1962,33 +1986,32 @@ def test_defrag():
     assert fh.tell() < pos
 
 
-def test_two_connections_memory():
-    client1 = MongitaClientMemory()
+def test_two_connections_memory(tmpdir):
+    client1, _ = get_client(MongitaClientMemory, tmpdir)
     client1.db.snake_hunter.insert_one({'hello': 'world'})
-    client2 = MongitaClientMemory()
+    client2, _ = get_client(MongitaClientMemory, tmpdir)
     assert client1.engine is not client2.engine
     assert client2.db.snake_hunter.count_documents({}) == 0
 
 
-def test_two_connections_disk():
-    remove_test_dir()
-    client1 = _MongitaClientDisk()
+def test_two_connections_disk(tmpdir):
+    client1, _ = get_client(MongitaClientDisk, tmpdir)
     client1.db.snake_hunter.insert_one({'hello': 'world'})
-    client2 = _MongitaClientDisk()
+    client2, _ = get_client(MongitaClientDisk, tmpdir)
     assert client1.engine is client2.engine
     assert client2.db.snake_hunter.count_documents({}) == 1
 
 
-def test_sync_basic(monkeypatch):
+def test_sync_basic(monkeypatch, tmpdir):
     clear_pymongo()
     with pytest.raises(AssertionError):
         mongitasync('mongita', 'mongodb', [])
 
-    mongita_client = _MongitaClientDisk()
+    mongita_client, _ = get_client(MongitaClientDisk, tmpdir)
     mongita_client.mongita_test.snake_hunter.insert_many(TEST_DOCS)
     assert mongita_client['mongita_test'].list_collection_names() == ['snake_hunter']
     assert mongita_client['mongita_test']['snake_hunter'].count_documents({}) == len(TEST_DOCS)
-    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR, force=True)
+    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=tmpdir, force=True)
     mongodb_client = pymongo.MongoClient()
     assert mongodb_client.mongita_test.snake_hunter.count_documents({}) == len(TEST_DOCS)
     assert set(d['name'] for d in mongodb_client.mongita_test.snake_hunter.find({})) \
@@ -1996,7 +2019,7 @@ def test_sync_basic(monkeypatch):
 
     monkeypatch.setattr('builtins.input', lambda: "y")
     mongita_client.mongita_test.snake_hunter_2.insert_many(TEST_DOCS)
-    mongitasync('mongita', 'mongodb', 'mongita_test.snake_hunter_2', source_uri=TEST_DIR)
+    mongitasync('mongita', 'mongodb', 'mongita_test.snake_hunter_2', source_uri=tmpdir)
     assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == len(TEST_DOCS)
     assert set(d['name'] for d in mongodb_client.mongita_test.snake_hunter_2.find({})) \
         == set(d['name'] for d in TEST_DOCS)
@@ -2004,7 +2027,7 @@ def test_sync_basic(monkeypatch):
     # dont drop database
     monkeypatch.setattr('builtins.input', lambda: "n")
     mongita_client.mongita_test.snake_hunter_3.insert_many(TEST_DOCS)
-    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR)
+    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=tmpdir)
     assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == 0
     assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == len(TEST_DOCS)
 
@@ -2012,14 +2035,14 @@ def test_sync_basic(monkeypatch):
     monkeypatch.setattr('builtins.input', lambda: "yesall")
     mongita_client.drop_database('mongita_test')
     mongita_client.mongita_test.snake_hunter_3.insert_many(TEST_DOCS)
-    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR)
+    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=tmpdir)
     assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == len(TEST_DOCS)
     assert mongodb_client.mongita_test.snake_hunter_2.count_documents({}) == 0
 
     # > 1000 documents
     mongita_client.mongita_test.drop_collection('snake_hunter_3')
     mongita_client.mongita_test.snake_hunter_3.insert_many(TEST_DOCS * 150)
-    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=TEST_DIR)
+    mongitasync('mongita', 'mongodb', 'mongita_test', source_uri=tmpdir)
     assert mongodb_client.mongita_test.snake_hunter_3.count_documents({}) == len(TEST_DOCS) * 150
 
     # other direction. Two collections
@@ -2027,6 +2050,6 @@ def test_sync_basic(monkeypatch):
     mongodb_client.mongita_test.snake_hunter_2.insert_many(TEST_DOCS)
     mongitasync('mongodb', 'mongita', ['mongita_test.snake_hunter_2',
                                        'mongita_test.snake_hunter_3'],
-                source_uri='mongodb://localhost:27017', destination_uri=TEST_DIR)
+                source_uri='mongodb://localhost:27017', destination_uri=tmpdir)
     assert mongita_client.mongita_test.snake_hunter_2.count_documents({}) == len(TEST_DOCS)
     assert mongita_client.mongita_test.snake_hunter_3.count_documents({}) == len(TEST_DOCS) * 150
