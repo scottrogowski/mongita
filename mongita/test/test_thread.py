@@ -4,7 +4,17 @@ import pytest
 from concurrent.futures import ThreadPoolExecutor
 from numbers import Number
 
-from mongita.test.util import TEST_DOCS, CLIENTS, empty_database, single_database, multi_database, setup_one, setup_many, clear_pymongo, get_client, mongita_test_dir, random
+from mongita.test.util import TEST_DOCS, CLIENTS, empty_database, single_database, multi_database, mongita_test_dir, random
+
+# Util functions for thread execution.
+def replace_one(args):
+    if len(args) > 3:
+        coll, filter, doc, upsert = args
+    else:
+        coll, filter, doc = args
+        upsert = False
+    
+    coll.replace_one(filter, doc, upsert = upsert)
 
 
 @pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
@@ -145,52 +155,51 @@ def test_thread_safe_update_many(multi_database):
 
 
 @pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
-def test_thread_safe_replace_one(multi_database, tmpdir):
+def test_thread_safe_replace_one_a(multi_database, tmpdir):
     client, coll, imr = multi_database
 
-    def ro(tup):
-        filter, doc = tup
-        coll.replace_one(filter, doc)
-
     assert coll.count_documents({'name': 'Meercat'})
-    ro(({'name': 'Meercat'}, {'hello': 'world', 'a': 'b'}))
+    replace_one((coll, {'name': 'Meercat'}, {'hello': 'world', 'a': 'b'}))
     assert coll.find_one({'hello': 'world'})['a'] == 'b'
     assert not coll.count_documents({'name': 'Meercat'})
 
     tups = [
-        ({'name': 'Secretarybird'}, {'bird': 'bird1'}),
-        ({'name': 'Secretarybird'}, {'bird': 'bird2'})
+        (coll, {'name': 'Secretarybird'}, {'bird': 'bird1'}),
+        (coll, {'name': 'Secretarybird'}, {'bird': 'bird2'})
     ]
     random.shuffle(tups)
     with ThreadPoolExecutor(max_workers=2) as executor:
-        executor.map(ro, tups)
+        executor.map(replace_one, tups)
     assert coll.count_documents({'bird': 'bird1'}) + \
            coll.count_documents({'bird': 'bird2'}) == 1
 
-    ro(({}, {'goodbye': 'world', 'y': 'z'}))
+    replace_one((coll, {}, {'goodbye': 'world', 'y': 'z'}))
     assert coll.find_one({'goodbye': 'world'})['y'] == 'z'
 
     # Test replacing two documents with no filter
     # This might feel like we should have both bird3 and bird4 but actually
     # Concurrency allows multiple replaces on the same document just fine
     tups = [
-        ({}, {'bird': 'bird3'}),
-        ({}, {'bird': 'bird4'})
+        (coll, {}, {'bird': 'bird3'}),
+        (coll, {}, {'bird': 'bird4'})
     ]
     with ThreadPoolExecutor(max_workers=2) as executor:
-        executor.map(ro, tups)
+        executor.map(replace_one, tups)
     assert coll.count_documents({'bird': 'bird3'}) + \
            coll.count_documents({'bird': 'bird4'}) == 1
 
+
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_replace_one_b(multi_database, tmpdir):
+    client, coll, imr = multi_database
     # Now this should definitely result in two different replaces. We are
     # pulling two birds with weight <2 and changing their weight to > 2
-    client, coll, imr = setup_many(type(client), tmpdir)
     tups = [
-        ({'weight': {'$lt': 3}}, {'weight': 4, 'bird': 'bird5'}),
-        ({'weight': {'$lt': 3}}, {'weight': 5, 'bird': 'bird6'}),
+        (coll, {'weight': {'$lt': 3}}, {'weight': 4, 'bird': 'bird5'}),
+        (coll, {'weight': {'$lt': 3}}, {'weight': 5, 'bird': 'bird6'}),
     ]
     with ThreadPoolExecutor(max_workers=2) as executor:
-        executor.map(ro, tups)
+        executor.map(replace_one, tups)
     assert coll.count_documents({'bird': 'bird5'}) + \
            coll.count_documents({'bird': 'bird6'}) == 2
 
@@ -199,17 +208,13 @@ def test_thread_safe_replace_one(multi_database, tmpdir):
 def test_thread_safe_replace_one_upsert(multi_database):
     client, coll, imr = multi_database
 
-    def ro(tup):
-        filter, doc = tup
-        coll.replace_one(filter, doc, upsert=True)
-
     # upsert should happen exactly once since one now exists
     tups = [
-        ({'name': 'fake_bird'}, {'name': 'fake_bird', 'bird': 'bird1'}),
-        ({'name': 'fake_bird'}, {'name': 'fake_bird', 'bird': 'bird2'})
+        (coll, {'name': 'fake_bird'}, {'name': 'fake_bird', 'bird': 'bird1'}, True),
+        (coll, {'name': 'fake_bird'}, {'name': 'fake_bird', 'bird': 'bird2'}, True)
     ]
     with ThreadPoolExecutor(max_workers=2) as executor:
-        executor.map(ro, tups)
+        executor.map(replace_one, tups)
     assert coll.count_documents({'bird': 'bird1'}) + \
            coll.count_documents({'bird': 'bird2'}) == 1
 
@@ -217,49 +222,49 @@ def test_thread_safe_replace_one_upsert(multi_database):
 
 
 @pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
-def test_thread_safe_delete_one(multi_database, tmpdir):
+def test_thread_safe_delete_one_a(multi_database, tmpdir):
     client, coll, imr = multi_database
-
-    def do(f):
-        coll.delete_one(f)
 
     filters = [{}, {}, {}]
     with ThreadPoolExecutor(max_workers=3) as executor:
-        executor.map(do, filters)
+        executor.map(coll.delete_one, filters)
 
     assert coll.count_documents({}) == len(TEST_DOCS) - 3
 
-    client, coll, imr = setup_many(type(client), tmpdir)
+
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_delete_one_b(multi_database, tmpdir):
+    client, coll, imr = multi_database
     filters = [
         {'name': 'Secretarybird'},
         {'name': 'Secretarybird'},
         {'name': 'Secretarybird'}]
     with ThreadPoolExecutor(max_workers=3) as executor:
-        executor.map(do, filters)
+        executor.map(coll.delete_one, filters)
     assert coll.count_documents({}) == len(TEST_DOCS) - 1
 
 
 @pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
-def test_thread_safe_delete_many(multi_database, tmpdir):
+def test_thread_safe_delete_many_a(multi_database, tmpdir):
     client, coll, imr = multi_database
-
-    def dm(f):
-        coll.delete_many(f)
 
     filters = [{}, {}, {}]
     with ThreadPoolExecutor(max_workers=3) as executor:
-        executor.map(dm, filters)
+        executor.map(coll.delete_many, filters)
 
     assert coll.count_documents({}) == 0
 
-    client, coll, imr = setup_many(type(client), tmpdir)
+
+@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+def test_thread_safe_delete_many_b(multi_database, tmpdir):
+    client, coll, imr = multi_database
     filters = [
         {'weight': {'$lt': 3}},
         {'weight': {'$lt': 3}},
         {'weight': {'$lt': 3}}
     ]
     with ThreadPoolExecutor(max_workers=3) as executor:
-        executor.map(dm, filters)
+        executor.map(coll.delete_many, filters)
     assert coll.count_documents({}) == len([d for d in TEST_DOCS if not isinstance(d.get('weight'), Number) or d.get('weight') >= 3])
 
 
@@ -275,10 +280,6 @@ def test_thread_safe_index(empty_database):
     def um(tup):
         filter, update = tup
         coll.update_many(filter, update)
-
-    def ro(tup):
-        filter, doc = tup
-        coll.replace_one(filter, doc, upsert=True)
 
     def do(f):
         coll.delete_one(f)
@@ -309,12 +310,12 @@ def test_thread_safe_index(empty_database):
     assert coll.count_documents({'kingdom': 'fakemammal'}) == lmammal
 
     tups = [
-        ({'kingdom': 'fakemammal', 'weight': {'$ne': 5}}, {'kingdom': 'fm1'}),
-        ({'weight': 5, 'kingdom': {'$ne': 'fakemammal'}}, {'weight': -1}),
+        (coll, {'kingdom': 'fakemammal', 'weight': {'$ne': 5}}, {'kingdom': 'fm1'}),
+        (coll, {'weight': 5, 'kingdom': {'$ne': 'fakemammal'}}, {'weight': -1}),
     ]
     random.shuffle(tups)
     with ThreadPoolExecutor(max_workers=2) as executor:
-        executor.map(ro, tups)
+        executor.map(replace_one, tups)
 
     assert coll.count_documents({}) == len(TEST_DOCS)
     assert coll.count_documents({'kingdom': 'fm1'}) == 1
