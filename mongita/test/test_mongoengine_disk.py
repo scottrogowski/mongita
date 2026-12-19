@@ -1,27 +1,20 @@
-import os
-import sys
-
 import pymongo
-
-sys.path.append(os.getcwd().split('/tests')[0])
-
+import pytest
 import mongita
-from mongita.test.test_mongita import remove_test_dir, TEST_DIR
-
-_OriginalMongoClient = pymongo.MongoClient
 
 
-def setup_function():
+@pytest.fixture
+def pymongo_mongita_client_disk():
+    """Fixture to use mongita.MongitaClientDisk as the engine for pymongo"""
+    # Setup
+    _OriginalMongoClient = pymongo.MongoClient
     pymongo.MongoClient = mongita.MongitaClientDisk
-    remove_test_dir()
-
-
-def teardown_function():
+    yield
+    # Teardown
     pymongo.MongoClient = _OriginalMongoClient
-    remove_test_dir()
 
 
-def test_mongoengine():
+def test_mongoengine(pymongo_mongita_client_disk, tmpdir):
     import mongoengine
 
     class User(mongoengine.Document):
@@ -45,7 +38,7 @@ def test_mongoengine():
         def __repr__(self):
             return f"POST: {self.title} by {self.author} tagged {self.tags}"
 
-    mongoengine.connect("test", host=TEST_DIR)
+    mongoengine.connect("test", host=str(tmpdir))
 
     post1 = Post(title='Fun with MongoEngine')
     post1.content = 'Took a look at MongoEngine today, looks pretty cool.'
