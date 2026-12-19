@@ -23,7 +23,7 @@ from mongita.test.util import TEST_DOCS, CLIENTS, empty_database, single_databas
 
 
 
-@pytest.mark.parametrize('single_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('single_database', CLIENTS, indirect=True)
 def test_insert_one(single_database):
     client, coll, ior = single_database
 
@@ -62,7 +62,7 @@ def test_insert_one(single_database):
         coll.insert_one(doc)
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_insert_many(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(TypeError):
@@ -89,7 +89,7 @@ def test_insert_many(multi_database):
     assert coll.find_one({'_id': 'id2'})
 
 
-@pytest.mark.parametrize('single_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('single_database', CLIENTS, indirect=True)
 def test_count_documents_one(single_database):
     client, coll, ior = single_database
     with pytest.raises(TypeError):
@@ -103,7 +103,7 @@ def test_count_documents_one(single_database):
     assert coll.count_documents({'blah': 'blah'}) == 0
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_find_one(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
@@ -170,7 +170,7 @@ def test_find_one(multi_database):
     assert not doc
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_find(multi_database):
     client, coll, imr = multi_database
     doc_cursor = coll.find()
@@ -212,7 +212,7 @@ def test_find(multi_database):
     assert len(finds) == len(TEST_DOCS)
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_find_in_list(multi_database):
     """Test for fix with find in list"""
     client, coll, imr = multi_database
@@ -220,7 +220,7 @@ def test_find_in_list(multi_database):
     assert coll.find_one({'continents': 'NA'})['name'] == "Human"
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_find_in_index_list(multi_database):
     """Test for fix with find in list"""
     client, coll, imr = multi_database
@@ -229,7 +229,7 @@ def test_find_in_index_list(multi_database):
     assert coll.find_one({'continents': 'NA'})['name'] == "Human"
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_cursor(multi_database):
     client, coll, imr = multi_database
     doc_cursor = coll.find()
@@ -334,7 +334,7 @@ def test_cursor(multi_database):
         next(doc_cursor)
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_limit(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(TypeError):
@@ -354,7 +354,7 @@ def test_limit(multi_database):
         doc_cursor.limit(2)
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_skip(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(TypeError):
@@ -392,7 +392,7 @@ def test_skip(multi_database):
         doc_cursor.skip(2)
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_replace_one(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(TypeError):
@@ -441,7 +441,7 @@ def test_replace_one(multi_database):
     assert ur.modified_count == 0
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_filters(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
@@ -474,7 +474,7 @@ def test_filters(multi_database):
 
 
 @pytest.mark.parametrize("do_make_idx", (False, True))
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_in_filter(multi_database, do_make_idx):
     # # From https://github.com/scottrogowski/mongita/issues/18
     client, coll, imr = multi_database
@@ -503,7 +503,7 @@ def test_in_filter(multi_database, do_make_idx):
 
 
 @pytest.mark.parametrize("do_make_idx", (False, True))
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_filter_combos(multi_database, do_make_idx):
     # The code for combining multiple filters together is rather complicated
     # this checks that the filters are actually working as anticipated.
@@ -543,7 +543,7 @@ def test_filter_combos(multi_database, do_make_idx):
                                             '$ne': .75}}) == 0
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_update_one(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
@@ -609,7 +609,7 @@ def test_update_one(multi_database):
         coll.update_one({'name': 'fake'}, {'$set': {'_id': 5}})
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_update_many(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
@@ -638,7 +638,7 @@ def test_update_many(multi_database):
            set(d['weight'] + 1 if isinstance(d.get('weight'), Number) and d.get('weight') < 4 else d.get('weight') for d in TEST_DOCS)
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_push(multi_database):
     client, coll, imr = multi_database
     assert len(coll.find_one({"name": "Meercat"})["continents"]) == 1
@@ -774,7 +774,7 @@ def test_no_leak_push(client_class, tmpdir):
         assert array_final == [*array_initial, push_value]
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_inc_non_num(multi_database):
     client, coll, imr = multi_database
 
@@ -785,7 +785,7 @@ def test_inc_non_num(multi_database):
         coll.update_one({}, {"$inc": {"weight": "10"}})
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_distinct(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(errors.PyMongoError):
@@ -801,7 +801,7 @@ def test_distinct(multi_database):
     assert set(dist) == set(d['family'] for d in TEST_DOCS if d.get('kingdom') == 'mammal')
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_delete_one(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(TypeError):
@@ -822,7 +822,7 @@ def test_delete_one(multi_database):
     assert dor.deleted_count == 0
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_delete_many(multi_database):
     client, coll, imr = multi_database
     with pytest.raises(TypeError):
@@ -850,7 +850,7 @@ def test_delete_many(multi_database):
     assert coll.count_documents({}) == len(TEST_DOCS) - num_mammals
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_nested(multi_database):
     client, coll, imr = multi_database
 
@@ -921,7 +921,7 @@ def test_nested(multi_database):
     assert coll.count_documents({'attrs.dict': {'hello': ['w', 'orld!']}}) == 0
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_basic_validation(multi_database):
     client, coll, imr = multi_database
 
@@ -939,7 +939,7 @@ def test_basic_validation(multi_database):
         coll.insert_one({'_id': 5, 'param': 'param'})
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_collection(multi_database):
     client, coll, imr = multi_database
     assert coll.name == 'snake_hunter'
@@ -954,7 +954,7 @@ def test_collection(multi_database):
     assert coll2.name == 'snake_hunter.blah'
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_database(multi_database):
     client, coll, imr = multi_database
     db = client.db
@@ -1002,7 +1002,7 @@ def test_database(multi_database):
         db['']
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_client(multi_database):
     client, coll, imr = multi_database
     db = coll.database
@@ -1041,7 +1041,7 @@ def test_client(multi_database):
         client['']
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_empty_client(empty_database):
     client, coll = empty_database
     assert client.list_database_names() == []
@@ -1065,7 +1065,7 @@ def test_bad_import():
 #     assert Location(_id='c').path == 'c'
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_two_dbs_and_collections(multi_database):
     client, coll, imr = multi_database
     client.db.snakes_on_a_plane.insert_one({'motherfucking': 'snakes'})
@@ -1080,14 +1080,14 @@ def test_two_dbs_and_collections(multi_database):
     client.drop_database('test_db')
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_not_real_drops(empty_database):
     client, coll = empty_database
     client.drop_database('not_real')
     client.db.drop_collection('not_real')
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_drop_and_add(multi_database):
     client, coll, imr = multi_database
     client.db.drop_collection('snake_hunter')
@@ -1101,7 +1101,7 @@ def test_drop_and_add(multi_database):
     assert coll.count_documents({}) == 1
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_drop_and_add_database(multi_database):
     client, coll, imr = multi_database
     client.drop_database('db')
@@ -1114,7 +1114,7 @@ def test_drop_and_add_database(multi_database):
     assert coll.count_documents({}) == 1
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_drop_and_add_database_collection(multi_database):
     client, coll, imr = multi_database
     client.drop_database('db')
@@ -1129,7 +1129,7 @@ def test_drop_and_add_database_collection(multi_database):
     assert coll.count_documents({}) == 1
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_drop_bug(multi_database):
     client, _, _ = multi_database
     database = 'ffer'
@@ -1165,7 +1165,7 @@ def test_every_other_drop_bug(tmpdir):
     assert client.db.snake_hunter_5.count_documents({}) == 0
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_list_dbs_collections(empty_database, tmpdir):
     client, _ = empty_database
     assert len(list(client.list_databases())) == 0
@@ -1186,7 +1186,7 @@ def test_list_dbs_collections(empty_database, tmpdir):
     assert len(list(client.list_databases())) == expected_cnt
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_indicies_basic(multi_database):
     client, coll, imr = multi_database
 
@@ -1250,7 +1250,7 @@ def test_indicies_basic(multi_database):
         coll.drop_index('kingdom_a')
 
 
-@pytest.mark.parametrize('single_database', [CLIENTS[1:]], indirect=True)
+@pytest.mark.parametrize('single_database', CLIENTS[1:], indirect=True)
 def test_indicies_insert(single_database, tmpdir):
     """When we insert documents from the DB, are the relevant indices also updated?"""
     # Insert some docs before the index, some after.
@@ -1282,7 +1282,7 @@ def test_indicies_insert(single_database, tmpdir):
     assert coll.count_documents({'name': TEST_DOCS[2]['name']}) == 1
 
 
-@pytest.mark.parametrize('single_database', [CLIENTS[1:]], indirect=True)
+@pytest.mark.parametrize('single_database', CLIENTS[1:], indirect=True)
 def test_indicies_delete(single_database):
     """When we delete documents from the DB, are the relevant indices also updated?"""
     # Insert some docs before the index, some after.
@@ -1297,7 +1297,7 @@ def test_indicies_delete(single_database):
     assert len(metadata['indexes'][idx_name]['idx']) == len(TEST_DOCS) -1
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_indicies_filters(multi_database):
     client, coll, imr = multi_database
 
@@ -1337,7 +1337,7 @@ def test_indicies_filters(multi_database):
         coll.count_documents({'kingdom': {'$nin': 'bird'}})
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_indicies_flow(empty_database):
     client, _ = empty_database
     coll = client.db.coll
@@ -1392,7 +1392,7 @@ def test_indicies_flow(empty_database):
     assert coll.count_documents({}) == 0
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_immediate_index(empty_database, tmpdir):
     client, coll = empty_database
     assert len(client.a.b.index_information()) == 1
@@ -1407,7 +1407,7 @@ def test_immediate_index(empty_database, tmpdir):
         client.a.d.drop_index("hello")
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_read_write_concern(empty_database):
     """ These are mostly dummies """
     client, _ = empty_database
@@ -1428,7 +1428,7 @@ def test_read_write_concern(empty_database):
         write_concern.WriteConcern(w=3)
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_with_options(empty_database):
     """ With option is a dummy for now """
     client, _ = empty_database
@@ -1442,7 +1442,7 @@ def test_with_options(empty_database):
         coll.with_options(codec_options="TEST")
 
 
-@pytest.mark.parametrize('multi_database', [[MongitaClientMemory]], indirect=True)
+@pytest.mark.parametrize('multi_database', [MongitaClientMemory], indirect=True)
 def test_close_memory(multi_database, tmpdir):
     """ Close on memory should delete everything """
     client, coll, imr = multi_database
@@ -1460,7 +1460,7 @@ def test_close_memory(multi_database, tmpdir):
     assert set(coll.distinct('name')) == set()
 
 
-@pytest.mark.parametrize('empty_database', [[MongitaClientDisk]], indirect=True)
+@pytest.mark.parametrize('empty_database', [MongitaClientDisk], indirect=True)
 def test_secure_disk(empty_database):
     client, _ = empty_database
     with pytest.raises(errors.InvalidName):
@@ -1485,7 +1485,7 @@ def test_secure_disk(empty_database):
         client.db.c.insert_one({'$boo': 'boo'})
 
 
-@pytest.mark.parametrize('multi_database', [[MongitaClientDisk]], indirect=True)
+@pytest.mark.parametrize('multi_database', [MongitaClientDisk], indirect=True)
 def test_close_disk(multi_database, tmpdir):
     """ Close on disk should delete only the cache """
     client, coll, imr = multi_database
@@ -1519,7 +1519,7 @@ def test_close_disk(multi_database, tmpdir):
     assert dor.deleted_count == 0
 
 
-@pytest.mark.parametrize('multi_database', [[MongitaClientDisk]], indirect=True)
+@pytest.mark.parametrize('multi_database', [MongitaClientDisk], indirect=True)
 def test_graceful_deletion(multi_database, tmpdir):
     client, coll, imr = multi_database
     assert coll.find_one({'_id': imr.inserted_ids[0]})
@@ -1537,7 +1537,7 @@ def test_graceful_deletion(multi_database, tmpdir):
     assert coll.count_documents({}) == 0
 
 
-@pytest.mark.parametrize('multi_database', [[MongitaClientMemory]], indirect=True)
+@pytest.mark.parametrize('multi_database', [MongitaClientMemory], indirect=True)
 def test_strict(multi_database):
     client, coll, imr = multi_database
     assert not client.engine._strict
@@ -1574,7 +1574,7 @@ def test_strict(multi_database):
     assert len(coll.index_information()) == 1
 
 
-@pytest.mark.parametrize('multi_database', [[MongitaClientDisk]], indirect=True)
+@pytest.mark.parametrize('multi_database', [MongitaClientDisk], indirect=True)
 def test_flush(multi_database, tmpdir):
     # Addresses a bug when we don't flush fast enough
     client, _, _ = multi_database
@@ -1583,7 +1583,7 @@ def test_flush(multi_database, tmpdir):
     assert client.db.coll.count_documents({}) == len(TEST_DOCS) * 1000
 
 
-@pytest.mark.parametrize('empty_database', [[MongitaClientDisk]], indirect=True)
+@pytest.mark.parametrize('empty_database', [MongitaClientDisk], indirect=True)
 def test_defrag(empty_database, tmpdir):
     client, _ = empty_database
     client.db.coll.create_index('val')

@@ -119,26 +119,26 @@ def get_client(client_class, pth):
 
 @pytest.fixture
 def empty_database(request, mongita_test_dir):
-    client, coll = get_client(request.param[0], mongita_test_dir)
+    client, coll = get_client(request.param, mongita_test_dir)
     assert coll.count_documents({}) == 0
     return client, coll
 
 @pytest.fixture
 def single_database(request, mongita_test_dir):
-    client, coll = get_client(request.param[0], mongita_test_dir)
+    client, coll = get_client(request.param, mongita_test_dir)
     ior = coll.insert_one(TEST_DOCS[0])
     assert '_id' not in TEST_DOCS[0]
     return client, coll, ior
 
 @pytest.fixture
 def multi_database(request, mongita_test_dir):
-    client, coll = get_client(request.param[0], mongita_test_dir)
+    client, coll = get_client(request.param, mongita_test_dir)
     imr = coll.insert_many(TEST_DOCS)
     assert not any(['_id' in d for d in TEST_DOCS])
     return client, coll, imr
 
 
-CLIENTS = (MongitaClientMemory, MongitaClientDisk)
+CLIENTS = [MongitaClientMemory, MongitaClientDisk]
 
 
 def clear_pymongo():

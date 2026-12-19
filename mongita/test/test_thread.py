@@ -17,7 +17,7 @@ def replace_one(args):
     coll.replace_one(filter, doc, upsert = upsert)
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_thread_safe_io(empty_database):
     client, _ = empty_database
     def insert_one(doc):
@@ -38,7 +38,7 @@ def flatten(list_of_lists):
     return [y for x in list_of_lists for y in x]
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_thread_safe_im(empty_database):
     client, _ = empty_database
     def insert_many(docs):
@@ -62,7 +62,7 @@ def test_thread_safe_im(empty_database):
     assert client.db.snake_hunter.count_documents({'name': 'Human'}) == 8
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_uo(multi_database):
     client, coll, imr = multi_database
 
@@ -113,7 +113,7 @@ def test_thread_safe_uo(multi_database):
     assert coll.count_documents({'weight': 8}) == len(TEST_DOCS)
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_update_many(multi_database):
     client, coll, imr = multi_database
 
@@ -154,7 +154,7 @@ def test_thread_safe_update_many(multi_database):
     assert set(coll.distinct('age')) == {20, -1}
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_replace_one_a(multi_database, tmpdir):
     client, coll, imr = multi_database
 
@@ -189,7 +189,7 @@ def test_thread_safe_replace_one_a(multi_database, tmpdir):
            coll.count_documents({'bird': 'bird4'}) == 1
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_replace_one_b(multi_database, tmpdir):
     client, coll, imr = multi_database
     # Now this should definitely result in two different replaces. We are
@@ -204,7 +204,7 @@ def test_thread_safe_replace_one_b(multi_database, tmpdir):
            coll.count_documents({'bird': 'bird6'}) == 2
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_replace_one_upsert(multi_database):
     client, coll, imr = multi_database
 
@@ -221,7 +221,7 @@ def test_thread_safe_replace_one_upsert(multi_database):
     assert coll.count_documents({}) == len(TEST_DOCS) + 1
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_delete_one_a(multi_database, tmpdir):
     client, coll, imr = multi_database
 
@@ -232,7 +232,7 @@ def test_thread_safe_delete_one_a(multi_database, tmpdir):
     assert coll.count_documents({}) == len(TEST_DOCS) - 3
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_delete_one_b(multi_database, tmpdir):
     client, coll, imr = multi_database
     filters = [
@@ -244,7 +244,7 @@ def test_thread_safe_delete_one_b(multi_database, tmpdir):
     assert coll.count_documents({}) == len(TEST_DOCS) - 1
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_delete_many_a(multi_database, tmpdir):
     client, coll, imr = multi_database
 
@@ -255,7 +255,7 @@ def test_thread_safe_delete_many_a(multi_database, tmpdir):
     assert coll.count_documents({}) == 0
 
 
-@pytest.mark.parametrize('multi_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
 def test_thread_safe_delete_many_b(multi_database, tmpdir):
     client, coll, imr = multi_database
     filters = [
@@ -268,7 +268,7 @@ def test_thread_safe_delete_many_b(multi_database, tmpdir):
     assert coll.count_documents({}) == len([d for d in TEST_DOCS if not isinstance(d.get('weight'), Number) or d.get('weight') >= 3])
 
 
-@pytest.mark.parametrize('empty_database', [CLIENTS], indirect=True)
+@pytest.mark.parametrize('empty_database', CLIENTS, indirect=True)
 def test_thread_safe_index(empty_database):
     client, coll = empty_database
     coll.create_index('weight')
