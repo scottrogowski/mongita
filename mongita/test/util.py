@@ -140,10 +140,6 @@ def multi_database(request, mongita_test_dir):
 
 CLIENTS = [MongitaClientMemory, MongitaClientDisk]
 
-
-def clear_pymongo():
-    pymongo.MongoClient().drop_database('mongita_test')
-
 # LEGACY
 def setup_one(client_class, tmpdir):
     shutil.rmtree(tmpdir, ignore_errors = True)
