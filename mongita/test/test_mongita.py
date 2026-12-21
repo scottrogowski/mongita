@@ -1,22 +1,12 @@
-import copy
-from datetime import date
-from numbers import Number
-import os
-import sys
-import shutil
-
-
-import bson
-import pymongo
 import pytest
 
-sys.path.append(os.getcwd().split('/tests')[0])
+#sys.path.append(os.getcwd().split('/tests')[0])
 
 import mongita
-from mongita import (MongitaClientMemory, MongitaClientDisk, ASCENDING, DESCENDING,
-                     errors, results, cursor, collection, command_cursor, database,
-                     engines, read_concern, write_concern, mongitasync)
-from mongita.test.util import TEST_DOCS, CLIENTS, empty_database, single_database, multi_database, setup_one, setup_many, get_client, mongita_test_dir
+from mongita import (MongitaClientMemory, MongitaClientDisk,
+                     errors, collection, command_cursor, database,
+                     engines)
+from mongita.test.util import TEST_DOCS, CLIENTS, empty_database, single_database, multi_database, get_client, mongita_test_dir
 
 
 @pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
