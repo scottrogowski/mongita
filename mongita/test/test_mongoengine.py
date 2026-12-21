@@ -1,24 +1,21 @@
-import os
-import sys
-
 import pymongo
-
-sys.path.append(os.getcwd().split('/tests')[0])
-
+import pytest
 import mongita
 
-_OriginalMongoClient = pymongo.MongoClient
 
-
-def setup_function():
-    pymongo.MongoClient = mongita.MongitaClientMemory
-
-
-def teardown_function():
+@pytest.fixture
+def pymongo_mongita_client(request):
+    """Fixture to use a mongita client as the engine for pymongo"""
+    # Setup
+    _OriginalMongoClient = pymongo.MongoClient
+    pymongo.MongoClient = request.param
+    yield
+    # Teardown
     pymongo.MongoClient = _OriginalMongoClient
 
 
-def test_mongoengine():
+@pytest.mark.parametrize('pymongo_mongita_client', [mongita.MongitaClientMemory, mongita.MongitaClientDisk], indirect=True)
+def test_mongoengine(pymongo_mongita_client, tmpdir):
     import mongoengine
 
     class User(mongoengine.Document):
@@ -42,7 +39,7 @@ def test_mongoengine():
         def __repr__(self):
             return f"POST: {self.title} by {self.author} tagged {self.tags}"
 
-    mongoengine.connect('mongita_test_db')
+    mongoengine.connect("test", host=str(tmpdir))
 
     post1 = Post(title='Fun with MongoEngine')
     post1.content = 'Took a look at MongoEngine today, looks pretty cool.'
@@ -61,4 +58,5 @@ def test_mongoengine():
     posts = list(Post.objects().filter(tags='mongodb').all())
     assert len(posts) == 1
     assert posts[0].title == 'Fun with MongoEngine'
+
     mongoengine.disconnect()
