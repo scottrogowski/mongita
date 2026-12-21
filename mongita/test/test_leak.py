@@ -89,31 +89,63 @@ def test_no_leak(client_class, tmpdir):
     assert docs_eq(test_docs[0], TEST_DOCS[0])
 
 
-@pytest.mark.parametrize("client_class", CLIENTS)
-def test_no_leak_push(client_class, tmpdir):
-    # adresses leak found in by https://github.com/scottrogowski/mongita/pull/16
-    def insert_many():
-        client, coll, imr = setup_many(client_class, tmpdir)
-        return coll
+def check_leak(coll):
+    array_field = "continents"
+    push_value = "foobar"
+    array_initial = coll.find_one({})[array_field]
 
-    def insert_one():
-        client, coll, imr = setup_one(client_class, tmpdir)
-        return coll
+    coll.update_one({}, {"$push": {array_field: push_value}})
 
-    def replace_one():
-        client, coll, imr = setup_many(client_class, tmpdir)
-        coll.replace_one({"name": "Meercat"}, coll.find_one({"name": "Human"}))
-        return coll
+    array_final = coll.find_one({})[array_field]
 
-    for new_doc_gen in (insert_many, insert_one, replace_one):
-        coll = new_doc_gen()
-        array_field = "continents"
-        push_value = "foobar"
-        array_initial = coll.find_one({})[array_field]
+    assert len(array_final) == len(array_initial) + 1
+    assert array_final == [*array_initial, push_value]
 
-        coll.update_one({}, {"$push": {array_field: push_value}})
 
-        array_final = coll.find_one({})[array_field]
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
+def test_no_leak_push_insert_many(multi_database):
+    db, coll, _= multi_database
+    check_leak(coll)
 
-        assert len(array_final) == len(array_initial) + 1
-        assert array_final == [*array_initial, push_value]
+
+@pytest.mark.parametrize('single_database', CLIENTS, indirect=True)
+def test_no_leak_push_insert_one(single_database):
+    db, coll, _= single_database
+    check_leak(coll)
+
+
+@pytest.mark.parametrize('multi_database', CLIENTS, indirect=True)
+def test_no_leak_push_replace_one(multi_database):
+    db, coll, _= multi_database
+    coll.replace_one({"name": "Meercat"}, coll.find_one({"name": "Human"}))
+    check_leak(coll)
+
+
+# @pytest.mark.parametrize("client_class", CLIENTS)
+# def test_no_leak_push(client_class, tmpdir):
+#     # adresses leak found in by https://github.com/scottrogowski/mongita/pull/16
+#     def insert_many():
+#         client, coll, imr = setup_many(client_class, tmpdir)
+#         return coll
+
+#     def insert_one():
+#         client, coll, imr = setup_one(client_class, tmpdir)
+#         return coll
+
+#     def replace_one():
+#         client, coll, imr = setup_many(client_class, tmpdir)
+#         coll.replace_one({"name": "Meercat"}, coll.find_one({"name": "Human"}))
+#         return coll
+
+#     for new_doc_gen in (insert_many, insert_one, replace_one):
+#         coll = new_doc_gen()
+#         array_field = "continents"
+#         push_value = "foobar"
+#         array_initial = coll.find_one({})[array_field]
+
+#         coll.update_one({}, {"$push": {array_field: push_value}})
+
+#         array_final = coll.find_one({})[array_field]
+
+#         assert len(array_final) == len(array_initial) + 1
+#         assert array_final == [*array_initial, push_value]
